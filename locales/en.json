@@ -32,7 +32,7 @@
   "paid_error": "⚠️ KIE: {error}",
   "free_ready": "🆓 Free: menu sounds come from the built-in synth, other sounds are free CC0 sounds found on Freesound.org (fine for paid games, no credit needed). Music is hard to find this way.",
   "free_no_key": "⚠️ Free mode needs a free Freesound API key for effects and ambience. Add it under **Settings** below. Menu sounds work without it.",
-  "local_installed": "💻 Local: Stable Audio Open on your GPU. Free per sound, about 20-90 s each. Close other GPU programs first so the GPU has room.",
+  "local_installed": "💻 Local: Stable Audio Open on your GPU. Free per sound. On a GTX 1070 one version takes about 40 s for a sound effect, 1-1.5 min for a loop and 4 min for music (newer cards are faster). Close other GPU programs first so the GPU has room.",
   "local_not_installed": "⚠️ The Local engine isn't installed yet. Run **setup-local.cmd** once (see Settings below).",
   "about_game": "About this game",
   "game_line": "**{name}** · scanned {date} · {genre}",

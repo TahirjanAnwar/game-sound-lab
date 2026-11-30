@@ -1,6 +1,6 @@
 @echo off
 rem Optional: the Local engine for Game Sound Lab - Stable Audio Open on your NVIDIA GPU, free per sound.
-rem Needs about 3 GB of Python packages, a 5 GB model, a free Hugging Face account and 6+ GB of GPU memory.
+rem Needs about 3 GB of Python packages, a 5 GB model, a free Hugging Face account and an 8 GB NVIDIA GPU.
 cd /d "%~dp0"
 if not exist ".venv-local\Scripts\python.exe" (
   py -3.12 -m venv .venv-local

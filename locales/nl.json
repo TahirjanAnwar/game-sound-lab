@@ -32,7 +32,7 @@
   "paid_error": "⚠️ KIE: {error}",
   "free_ready": "🆓 Gratis: menugeluiden komen van de ingebouwde synth, andere geluiden zijn gratis CC0-geluiden van Freesound.org (ook goed voor games die geld verdienen, naamsvermelding is niet nodig). Muziek is zo moeilijk te vinden.",
   "free_no_key": "⚠️ Gratis heeft een gratis Freesound API-sleutel nodig voor effecten en sfeergeluid. Voeg die toe onder **Instellingen** hieronder. Menugeluiden werken zonder.",
-  "local_installed": "💻 Lokaal: Stable Audio Open op je GPU. Elk geluid is gratis, ongeveer 20-90 s per stuk. Sluit eerst andere GPU-programma's zodat de GPU ruimte heeft.",
+  "local_installed": "💻 Lokaal: Stable Audio Open op je GPU. Elk geluid is gratis. Op een GTX 1070 duurt één versie ongeveer 40 s voor een geluidseffect, 1-1,5 min voor een loop en 4 min voor muziek (nieuwere kaarten zijn sneller). Sluit eerst andere GPU-programma's zodat de GPU ruimte heeft.",
   "local_not_installed": "⚠️ De lokale motor is nog niet geïnstalleerd. Voer **setup-local.cmd** één keer uit (zie Instellingen hieronder).",
   "about_game": "Over deze game",
   "game_line": "**{name}** · gescand op {date} · {genre}",

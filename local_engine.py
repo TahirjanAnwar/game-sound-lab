@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import wave
 from pathlib import Path
@@ -31,6 +32,15 @@ MODEL_FILES = ["model_index.json", "projection_model/config.json", "projection_m
                "tokenizer/tokenizer_config.json", "transformer/config.json",
                "transformer/diffusion_pytorch_model.safetensors", "vae/config.json",
                "vae/diffusion_pytorch_model.safetensors"]  # the 14 diffusers files (5.3 GB)
+# Speed: the model normally works on a 47-second window, even for a half-second sound. A shorter window (the
+# sound plus 2 s of room, at least about 6 s) makes short sounds several times faster, and only the part that
+# is kept is turned into audio. A job with "window": "full" works the old way.
+WINDOW_ROOM_S = 2.0
+MIN_WINDOW_FRAMES = 128  # about 6 s
+DECODE_MARGIN_FRAMES = 32  # decoded after the sound's end so the decoder's edge doesn't touch it (it is conv-only)
+# Decoding more than this (about 12 s) doesn't fit next to the big model on an 8 GB card: Windows then spills into
+# shared memory and 45 s of music takes 35-90 s to decode. Moving the big model to RAM for it takes about 4 s.
+OFFLOAD_DECODE_FRAMES = 256
 LICENSE_HELP = ("Accept the licence at https://huggingface.co/stabilityai/stable-audio-open-1.0 "
                 "(free account), then log in with: .venv-local\\Scripts\\hf.exe auth login "
                 "(or put the model's files in models\\stable-audio-open-1.0, see the README)")
@@ -46,6 +56,25 @@ def local_copy_ready() -> bool:
 
 def model_source() -> str:
     return str(MODEL_DIR) if local_copy_ready() else MODEL
+
+
+def window_frames(seconds: float, rate: int, hop: int, full: int) -> int:
+    """Latent frames for a sound of this length: the sound plus some room, in steps of 16, at most the full window."""
+    need = math.ceil((seconds + WINDOW_ROOM_S) * rate / hop)
+    return min(full, max(MIN_WINDOW_FRAMES, -(-need // 16) * 16))
+
+
+def decode(vae, latents, frames: int, chunk: int = 128):
+    """Audio for the first `frames` latent frames, made in pieces with overlap: the same result as one big decode
+    (the decoder is conv-only), but a 47 s piece of music no longer fills an 8 GB card and slows to a crawl."""
+    import torch
+    hop, pieces = vae.hop_length, []
+    for start in range(0, frames, chunk):
+        end = min(frames, start + chunk)
+        a, b = max(0, start - DECODE_MARGIN_FRAMES), min(latents.shape[2], end + DECODE_MARGIN_FRAMES)
+        audio = vae.decode(latents[:, :, a:b]).sample
+        pieces.append(audio[:, :, (start - a) * hop:(end - a) * hop])
+    return pieces[0] if len(pieces) == 1 else torch.cat(pieces, dim=2)
 
 
 def check() -> dict:
@@ -85,6 +114,9 @@ def download() -> int:
 
 def write_wav(path: Path, audio, rate: int) -> None:
     import numpy as np
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    if peak > 1.0:  # the model can go past full scale: turn it down instead of clipping (cleaning sets the level)
+        audio = audio * (0.999 / peak)
     pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(pcm.shape[1])
@@ -112,7 +144,9 @@ def run_job(job_file: Path) -> int:
     except Exception as exc:
         say(f"ERROR Could not load Stable Audio Open ({type(exc).__name__}). {LICENSE_HELP}")
         return 1
-    rate = pipe.vae.sampling_rate
+    rate, hop = pipe.vae.sampling_rate, pipe.vae.hop_length
+    full, channels = int(pipe.transformer.config.sample_size), int(pipe.transformer.config.in_channels)
+    short = job.get("window", "short") != "full"
     sounds = job.get("sounds", [])
     total = sum(int(s.get("count", 1)) for s in sounds)
     number = 0
@@ -121,14 +155,24 @@ def run_job(job_file: Path) -> int:
             number += 1
             say(f"START {s['id']} {number}/{total}")
             try:
+                if pipe.transformer.device.type != "cuda":  # moved to RAM for the last long decode
+                    pipe.transformer.to("cuda")
+                seconds = min(float(s.get("seconds", 5.0)), full * hop / rate)
+                frames = window_frames(seconds, rate, hop, full) if short else full
                 generator = torch.Generator("cuda").manual_seed(int(s.get("seed", 0)) + k)
+                noise = torch.randn((1, channels, frames), generator=generator, device="cuda", dtype=torch.float32)
                 with torch.inference_mode():
-                    audio = pipe(s["prompt"], negative_prompt=s.get("negative") or None,
-                                 num_inference_steps=int(job.get("steps", 100)),
-                                 audio_end_in_s=float(s.get("seconds", 5.0)),
-                                 num_waveforms_per_prompt=1, generator=generator).audios
+                    latents = pipe(s["prompt"], negative_prompt=s.get("negative") or None,
+                                   num_inference_steps=int(job.get("steps", 100)), audio_end_in_s=seconds,
+                                   num_waveforms_per_prompt=1, generator=generator, latents=noise,
+                                   output_type="latent").audios
+                    need = min(frames, math.ceil(seconds * rate / hop))
+                    if need > OFFLOAD_DECODE_FRAMES:
+                        pipe.transformer.to("cpu")
+                        torch.cuda.empty_cache()
+                    audio = decode(pipe.vae, latents, need)[0, :, :int(seconds * rate)]
                 path = out_dir / f"{s['id']}_{k + 1}.wav"
-                write_wav(path, audio[0].T.float().cpu().numpy(), rate)
+                write_wav(path, audio.T.float().cpu().numpy(), rate)
                 say(f"FILE {s['id']} {path}")
             except torch.cuda.OutOfMemoryError:
                 torch.cuda.empty_cache()

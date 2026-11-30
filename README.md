@@ -69,8 +69,9 @@ window quits the app.
 - **Free** uses only CC0 sounds: fine for games that earn money, no credit needed. Fitting music is
   hard to find this way. Change a sound's **search words** if the result doesn't fit.
 - **Local**: Stable Audio Open is free for games while your yearly revenue is under $1 million
-  (Stability AI Community License). It needs about 8 GB of downloads and an NVIDIA GPU with 6+ GB, so it
-  is only in the source version for now.
+  (Stability AI Community License). It needs about 8 GB of downloads and an NVIDIA GPU with 8 GB, so it
+  is only in the source version for now. On a GTX 1070 one version takes about 40 s for a sound effect,
+  1-1.5 minutes for a loop and 4 minutes for music; newer cards are faster.
 
 Menu sounds marked *Synth* are always made by the built-in synth, in every mode, for free.
 

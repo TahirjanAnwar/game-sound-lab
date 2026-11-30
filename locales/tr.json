@@ -32,7 +32,7 @@
   "paid_error": "⚠️ KIE: {error}",
   "free_ready": "🆓 Ücretsiz: menü sesleri yerleşik synth'ten, diğer sesler Freesound.org'da bulunan ücretsiz CC0 seslerden gelir (para kazanan oyunlarda da kullanılabilir, isim vermek gerekmez). Müzik bu yolla zor bulunur.",
   "free_no_key": "⚠️ Ücretsiz modda efektler ve ortam sesleri için ücretsiz bir Freesound API anahtarı gerekir. Aşağıdaki **Ayarlar** bölümüne ekleyin. Menü sesleri anahtarsız da çalışır.",
-  "local_installed": "💻 Yerel: GPU'nuzda Stable Audio Open. Her ses ücretsiz, her biri yaklaşık 20-90 sn. GPU'da yer kalsın diye önce GPU kullanan diğer programları kapatın.",
+  "local_installed": "💻 Yerel: GPU'nuzda Stable Audio Open. Her ses ücretsiz. GTX 1070'te bir sürüm, ses efekti için yaklaşık 40 sn, döngü için 1-1,5 dk, müzik için 4 dk sürer (yeni ekran kartlarında daha hızlı). GPU'da yer kalsın diye önce GPU kullanan diğer programları kapatın.",
   "local_not_installed": "⚠️ Yerel motor henüz kurulu değil. **setup-local.cmd** dosyasını bir kez çalıştırın (aşağıdaki Ayarlar'a bakın).",
   "about_game": "Bu oyun hakkında",
   "game_line": "**{name}** · tarama {date} · {genre}",
