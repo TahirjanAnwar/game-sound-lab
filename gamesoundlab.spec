@@ -49,7 +49,7 @@ if MAC:
                      "CFBundleDisplayName": "Game Sound Lab",
                      "CFBundleShortVersionString": VERSION,
                      "CFBundleVersion": VERSION,
-                     "LSMinimumSystemVersion": "10.15" if intel else "11.0",
+                     "LSMinimumSystemVersion": "10.15" if intel else "12.0",  # Apple Silicon: the FFmpeg inside needs 12
                      "NSHighResolutionCapable": True,
                      "NSHumanReadableCopyright": "© 2026 TahirjanAnwar, MIT License",
                  })

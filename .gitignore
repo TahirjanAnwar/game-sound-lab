@@ -10,3 +10,7 @@ projects/
 build/
 dist/
 dist-*/
+
+# The app window's browser data and log (source version keeps them next to the code)
+window/
+log.txt

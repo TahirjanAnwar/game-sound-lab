@@ -1,7 +1,7 @@
 Download Game Sound Lab and run it, no Python or FFmpeg needed:
 
 - Windows 10 and 11: GameSoundLab.exe
-- Mac with Apple Silicon (M1 and newer), macOS 11 and newer: GameSoundLab-mac-AppleSilicon.dmg
+- Mac with Apple Silicon (M1 and newer), macOS 12 and newer: GameSoundLab-mac-AppleSilicon.dmg
 - Mac with Intel, macOS 10.15 Catalina and newer: GameSoundLab-mac-Intel.dmg
 
 What it does:

@@ -15,7 +15,7 @@ No Python or FFmpeg needed:
 - **Windows 10 and 11:** `GameSoundLab.exe`. Put it where you like and double-click it. The first time, Windows may
   say **"Windows protected your PC"**: click **More info**, then **Run anyway**. Windows says this about programs
   that aren't signed with a paid certificate.
-- **Mac with Apple Silicon** (M1 and newer, macOS 11+): `GameSoundLab-mac-AppleSilicon.dmg`
+- **Mac with Apple Silicon** (M1 and newer, macOS 12+): `GameSoundLab-mac-AppleSilicon.dmg`
 - **Mac with Intel** (macOS 10.15+): `GameSoundLab-mac-Intel.dmg`
 
   Open the .dmg and drag **Game Sound Lab** into Applications. The first time, macOS says it can't check the app,

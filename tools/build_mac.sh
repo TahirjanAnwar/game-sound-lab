@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds Game Sound Lab.app and the .dmg on a Mac, with Python 3.11 from python.org (Intel and Apple Silicon).
-#   bash tools/build_mac.sh arm64    -> dist-arm64/GameSoundLab-mac-AppleSilicon.dmg   (macOS 11 and newer)
+#   bash tools/build_mac.sh arm64    -> dist-arm64/GameSoundLab-mac-AppleSilicon.dmg   (macOS 12 and newer)
 #   bash tools/build_mac.sh x86_64   -> dist-x86_64/GameSoundLab-mac-Intel.dmg         (macOS 10.15 and newer)
 # On an Apple Silicon Mac the Intel build runs under Rosetta. GitHub runs this for every release.
 set -euo pipefail
@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 ARCH="${1:-$(uname -m)}"
 PYTHON="${PYTHON:-/Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11}"
 case "$ARCH" in
-  arm64)  NAME=AppleSilicon; MINOS=11.0;  PLATFORM=macosx_11_0_arm64 ;;
+  arm64)  NAME=AppleSilicon; MINOS=12.0;  PLATFORM=macosx_12_0_arm64 ;;   # the FFmpeg inside needs macOS 12
   x86_64) NAME=Intel;        MINOS=10.15; PLATFORM=macosx_10_15_x86_64 ;;
   *) echo "Give arm64 or x86_64"; exit 1 ;;
 esac
