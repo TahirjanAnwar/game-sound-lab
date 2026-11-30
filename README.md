@@ -105,7 +105,12 @@ For Local mode, the command line, or to change the app:
 1. Install Python 3.12, then download or `git clone` this repository.
 2. Double-click **setup.cmd**: it installs the app, the Claude Code skill and a desktop shortcut.
 3. Optional, for Local mode: **setup-local.cmd** (PyTorch for NVIDIA cards incl. GTX 10-series, about 8 GB
-   with the model, and a free Hugging Face account to accept Stable Audio Open's licence).
+   with the model, and a free Hugging Face account to accept Stable Audio Open's licence). It asks for a
+   Hugging Face token. **Without a token**: accept the licence, then download the model in your browser from
+   [its files page](https://huggingface.co/stabilityai/stable-audio-open-1.0/tree/main) into
+   `models\stable-audio-open-1.0\`: `model_index.json` plus the folders `projection_model`, `scheduler`,
+   `text_encoder`, `tokenizer`, `transformer` and `vae` with the files in them (14 files, 5.3 GB; the big
+   `model.ckpt` and `model.safetensors` at the top are not needed). setup-local.cmd then skips the login.
 
 The source version updates itself with git from the same **Check for updates** button.
 
@@ -147,7 +152,8 @@ every release (`.github/workflows/build.yml`).
   Windows 10 and 11. Without it the app opens in your web browser instead.
 - **Local: "Not enough GPU memory"**: close other programs that use the GPU.
 - **Local: "Could not load Stable Audio Open"**: accept the licence at
-  huggingface.co/stabilityai/stable-audio-open-1.0, then run `setup-local.cmd` again.
+  huggingface.co/stabilityai/stable-audio-open-1.0, then run `setup-local.cmd` again (or check that all 14
+  model files are in `models\stable-audio-open-1.0\`).
 
 ## License
 

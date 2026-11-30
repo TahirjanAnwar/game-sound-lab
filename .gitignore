@@ -14,3 +14,6 @@ dist-*/
 # The app window's browser data and log (source version keeps them next to the code)
 window/
 log.txt
+
+# Local engine: a browser-downloaded copy of the Stable Audio Open model (5 GB, never uploaded)
+models/

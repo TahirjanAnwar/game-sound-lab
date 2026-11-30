@@ -21,12 +21,31 @@ import wave
 from pathlib import Path
 
 MODEL = "stabilityai/stable-audio-open-1.0"
+# A copy of the model's diffusers files (model_index.json, transformer/, vae/, text_encoder/, tokenizer/, scheduler/,
+# projection_model/) in this folder is used first: then no Hugging Face login is needed on this PC (download the
+# files in a browser where you are logged in and have accepted the licence).
+MODEL_DIR = Path(__file__).resolve().parent / "models" / "stable-audio-open-1.0"
+MODEL_FILES = ["model_index.json", "projection_model/config.json", "projection_model/diffusion_pytorch_model.safetensors",
+               "scheduler/scheduler_config.json", "text_encoder/config.json", "text_encoder/model.safetensors",
+               "tokenizer/special_tokens_map.json", "tokenizer/spiece.model", "tokenizer/tokenizer.json",
+               "tokenizer/tokenizer_config.json", "transformer/config.json",
+               "transformer/diffusion_pytorch_model.safetensors", "vae/config.json",
+               "vae/diffusion_pytorch_model.safetensors"]  # the 14 diffusers files (5.3 GB)
 LICENSE_HELP = ("Accept the licence at https://huggingface.co/stabilityai/stable-audio-open-1.0 "
-                "(free account), then log in with: .venv-local\\Scripts\\hf.exe auth login")
+                "(free account), then log in with: .venv-local\\Scripts\\hf.exe auth login "
+                "(or put the model's files in models\\stable-audio-open-1.0, see the README)")
 
 
 def say(*parts) -> None:
     print(*parts, flush=True)
+
+
+def local_copy_ready() -> bool:
+    return all((MODEL_DIR / name).is_file() for name in MODEL_FILES)
+
+
+def model_source() -> str:
+    return str(MODEL_DIR) if local_copy_ready() else MODEL
 
 
 def check() -> dict:
@@ -44,8 +63,9 @@ def check() -> dict:
     try:
         from huggingface_hub import try_to_load_from_cache
         found = try_to_load_from_cache(MODEL, "model_index.json")
-        info["model"] = isinstance(found, str)
+        info["model"] = local_copy_ready() or isinstance(found, str)
     except Exception as exc:
+        info["model"] = local_copy_ready()
         info["error"] = info["error"] or f"{type(exc).__name__}: {exc}"
     return info
 
@@ -88,7 +108,7 @@ def run_job(job_file: Path) -> int:
         return 1
     try:
         # float32: GTX 10-series cards have no fast float16, and float32 fits in 8 GB for this model
-        pipe = StableAudioPipeline.from_pretrained(MODEL, torch_dtype=torch.float32).to("cuda")
+        pipe = StableAudioPipeline.from_pretrained(model_source(), torch_dtype=torch.float32).to("cuda")
     except Exception as exc:
         say(f"ERROR Could not load Stable Audio Open ({type(exc).__name__}). {LICENSE_HELP}")
         return 1
