@@ -1,0 +1,12 @@
+# Local data that must never be uploaded
+.venv/
+.venv-local/
+settings.json
+__pycache__/
+*.pyc
+
+# Your games' sound lists and sounds stay on this PC (an example list is in examples/)
+projects/
+build/
+dist/
+dist-*/

@@ -1,0 +1,5 @@
+# The Mac build (tools/build_mac.sh), with Python 3.11 from python.org. pywebview brings pyobjc for the window.
+gradio==6.8.0
+pywebview==6.2.1
+imageio-ffmpeg==0.8.2
+pyinstaller==6.22.3

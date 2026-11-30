@@ -1,0 +1,12 @@
+# Optional Local engine: Stable Audio Open on an NVIDIA GPU. Install with setup-local.cmd.
+# PyTorch 2.6 built for CUDA 12.6: the CUDA build that still runs on GTX 10-series (Pascal) cards.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.6.0+cu126
+torchaudio==2.6.0+cu126
+diffusers>=0.32
+transformers>=4.46,<5
+accelerate>=1.0
+torchsde>=0.2.6
+sentencepiece
+huggingface_hub>=0.34
+numpy

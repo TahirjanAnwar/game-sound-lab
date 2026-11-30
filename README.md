@@ -1,0 +1,154 @@
+# Game Sound Lab
+
+Sounds and music made for **your** game. Claude Code scans your game in Roblox Studio and writes a
+**sound list**: every sound effect, background sound and music piece the game needs, with a ready prompt
+for each. Game Sound Lab then makes the sounds, **cleans** them so they are game-ready, lets you listen
+and pick, and saves the picked ones for Roblox.
+
+The app's menus come in English, ئۇيغۇرچە (Uyghur), Türkçe, العربية and Nederlands.
+
+## Download
+
+Get the newest version from [Releases](https://github.com/TahirjanAnwar/game-sound-lab/releases/latest).
+No Python or FFmpeg needed:
+
+- **Windows 10 and 11:** `GameSoundLab.exe`. Put it where you like and double-click it. The first time, Windows may
+  say **"Windows protected your PC"**: click **More info**, then **Run anyway**. Windows says this about programs
+  that aren't signed with a paid certificate.
+- **Mac with Apple Silicon** (M1 and newer, macOS 11+): `GameSoundLab-mac-AppleSilicon.dmg`
+- **Mac with Intel** (macOS 10.15+): `GameSoundLab-mac-Intel.dmg`
+
+  Open the .dmg and drag **Game Sound Lab** into Applications. The first time, macOS says it can't check the app,
+  because it isn't signed with a paid Apple account:
+  - macOS 10.15 to 14: in Applications, right-click (or Control-click) **Game Sound Lab**, choose **Open**, then **Open**.
+  - macOS 15 and newer: open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+The **⟳ Check for updates** button in the app finds new versions. On Windows it downloads and installs them
+itself; on a Mac it opens the download page.
+
+## 1. Make a sound list (Claude Code)
+
+You need [Claude Code](https://claude.com/claude-code) with the Roblox Studio connection (Roblox Studio →
+Assistant → MCP server on).
+
+1. In Game Sound Lab, open **Settings** and press **Install the Claude Code skill** (once).
+2. Open your game in Roblox Studio.
+3. Tell Claude Code: **make a sound list for my game**.
+
+Claude only reads the game, changes nothing, and saves the list in
+`Documents\Game Sound Lab\projects\<game>\soundlist.json`. An example is in
+[`examples/sample-obby`](examples/sample-obby/soundlist.json).
+
+## 2. Make, listen, pick (the app)
+
+1. **Game**: choose the game at the top left (press ↻ after Claude made a new list).
+2. **How to make sounds**: choose Paid, Free or Local (see below).
+3. Use **Priority / Show / Part** to filter the list. Click a sound to see it on the right.
+4. Change the **prompt** if you like, then press **Make**. Or press the big button under the list to
+   make every sound shown that isn't made yet. In Paid mode the first press shows the price, and the
+   second press pays.
+5. Listen to the **versions**. "Hear it before cleaning" plays the raw file.
+6. Press **⭐ Pick this version** for the one you like.
+7. Press **📦 Save the picked sounds**. They are copied to `projects\<game>\final\` with readable
+   names, plus `sounds.json`. Upload them in Roblox Studio (Asset Manager → Import) or on the
+   Creator Dashboard.
+
+Top right: **Language**, **Appearance** (Dark, Light, System) and **Check for updates**. Closing the
+window quits the app.
+
+## The three modes
+
+| Mode | What makes the sounds | Cost | Needs |
+|---|---|---|---|
+| **💳 Paid** | [KIE](https://kie.ai): Suno Sounds (effects, ambience, loops) and Suno music | about $0.01 per sound effect, $0.06 per music track (2 versions each) | a KIE API key (Settings, or `KIE_API_KEY`) |
+| **🆓 Free** | Built-in synth (menu sounds) + free **CC0** sounds found on [Freesound](https://freesound.org) | free | a free Freesound API key (freesound.org/apiv2/apply) |
+| **💻 Local** | [Stable Audio Open 1.0](https://huggingface.co/stabilityai/stable-audio-open-1.0) on your NVIDIA GPU | free | the source version on Windows (see below) |
+
+- **Paid** gives the best quality and is the only good way to get music. A whole game (about 70
+  sounds) costs around $3.
+- **Free** uses only CC0 sounds: fine for games that earn money, no credit needed. Fitting music is
+  hard to find this way. Change a sound's **search words** if the result doesn't fit.
+- **Local**: Stable Audio Open is free for games while your yearly revenue is under $1 million
+  (Stability AI Community License). It needs about 8 GB of downloads and an NVIDIA GPU with 6+ GB, so it
+  is only in the source version for now.
+
+Menu sounds marked *Synth* are always made by the built-in synth, in every mode, for free.
+
+## What "cleaning" does
+
+AI sounds don't come game-ready: effects arrive as 2-second files with silence before and after, loops
+start with a gap, and music is mastered very loud. Cleaning fixes every version:
+
+| Kind | Cleaned to |
+|---|---|
+| Sound effect | silence cut at both ends, tiny fades, **mono** (Roblox can place it in 3D), peak -1.5 dB |
+| Short music | silence cut, stereo, peak -1.5 dB |
+| Loop | silence cut, the last second crossfaded into the first so it loops without a gap or click, -24 LUFS |
+| Music | end silence cut, stereo, -18 LUFS (quieter than effects) |
+
+Everything is saved as **.ogg** (Vorbis, 48 kHz), which Roblox loops without gaps. The raw file is kept
+next to it. Each version shows its length, when it starts, its loudness and peak, and a warning if
+something is off.
+
+## Where things are saved
+
+| What | Where |
+|---|---|
+| Your games: `soundlist.json`, `made.json`, `raw\`, `clean\`, `final\` | `Documents\Game Sound Lab\projects\<game>\` (all versions of the app and Claude Code use this) |
+| Settings and keys (built app) | `%APPDATA%\Game Sound Lab\settings.json`, on a Mac `~/Library/Application Support/Game Sound Lab/` |
+| Settings and keys (source version) | `settings.json` in the app folder (never uploaded) |
+
+## The source version (Windows)
+
+For Local mode, the command line, or to change the app:
+
+1. Install Python 3.12, then download or `git clone` this repository.
+2. Double-click **setup.cmd**: it installs the app, the Claude Code skill and a desktop shortcut.
+3. Optional, for Local mode: **setup-local.cmd** (PyTorch for NVIDIA cards incl. GTX 10-series, about 8 GB
+   with the model, and a free Hugging Face account to accept Stable Audio Open's licence).
+
+The source version updates itself with git from the same **Check for updates** button.
+
+Command line (`soundlab.cmd`):
+
+```
+soundlab.cmd projects
+soundlab.cmd validate my-game
+soundlab.cmd status my-game
+soundlab.cmd mode free                      (or paid / local)
+soundlab.cmd cost my-game --priority must
+soundlab.cmd make my-game --priority must   (asks before spending; --yes to skip)
+soundlab.cmd make my-game --ids PLY-01,PLY-02
+soundlab.cmd collect my-game                (fetch KIE sounds after a time-out)
+soundlab.cmd pick my-game PLY-01 2
+soundlab.cmd export my-game
+soundlab.cmd import my-game PLY-01 "C:\path\my-sound.wav"
+soundlab.cmd balance
+soundlab.cmd local-check
+```
+
+Building the downloads: `.venv\Scripts\python.exe -m PyInstaller gamesoundlab.spec --noconfirm` makes
+`dist\GameSoundLab.exe`; `tools/build_mac.sh arm64|x86_64` makes the Mac .dmg. GitHub builds all three for
+every release (`.github/workflows/build.yml`).
+
+## Rights and Roblox limits
+
+- You must own the rights to every sound you upload to Roblox. Check that your KIE/Suno plan allows use
+  in a game that earns money. Freesound sounds here are CC0 only. Stable Audio Open: see above.
+- Don't use MusicGen or AudioGen models for a paid game: their licence is non-commercial.
+- Roblox: up to 2,000 audio uploads per 30 days (ID-verified, 100 if not), each up to 7 minutes, 20 MB
+  and 48 kHz. New audio is private: give your game permission to use it.
+
+## Troubleshooting
+
+- **Paid: "Not enough KIE credits"**: top up at kie.ai. Nothing is spent when this message shows.
+- **A sound stays "⏳"**: KIE is still making it. Open the game again later (or `soundlab.cmd collect`).
+- **The window doesn't open on Windows**: Game Sound Lab uses Microsoft Edge WebView2, which comes with
+  Windows 10 and 11. Without it the app opens in your web browser instead.
+- **Local: "Not enough GPU memory"**: close other programs that use the GPU.
+- **Local: "Could not load Stable Audio Open"**: accept the licence at
+  huggingface.co/stabilityai/stable-audio-open-1.0, then run `setup-local.cmd` again.
+
+## License
+
+MIT (see [LICENSE](LICENSE)). Sounds you make belong to the terms of the service or model that made them.

@@ -1,0 +1,56 @@
+{
+  "format": "game-sound-lab/1",
+  "game": {
+    "name": "Lava Tower Obby (sample)",
+    "place_id": 0,
+    "scanned": "2026-11-30",
+    "genre": "Obby: climb 30 stages over lava",
+    "summary": "A made-up sample game. A bright, cartoony tower obby: 30 stages over lava, a checkpoint after each stage, coins on the way and a shop for trails. Lobby at the bottom, the finish at the top.",
+    "style": "bright cartoony toy-like, bouncy, cheerful, clean, no vocals",
+    "found": [
+      "No music at all.",
+      "Only Roblox's default jump and footsteps; falling into lava and checkpoints are silent.",
+      "Shop buttons make no sound."
+    ]
+  },
+  "sections": [
+    {"id": "music", "name": "Music"},
+    {"id": "player", "name": "Player"},
+    {"id": "world", "name": "World"},
+    {"id": "menus", "name": "Menus"}
+  ],
+  "sounds": [
+    {"id": "MUS-01", "section": "music", "name": "Lobby music", "when": "In the lobby before you climb.", "engine": "suno-music", "kind": "music", "seconds": 60, "length": "60 s, loop", "priority": "must", "status": "new", "search": "happy cartoon game music",
+     "prompt": "Bright cheerful lobby music for a cartoony kids' game: bouncy marimba, ukulele, light drums, 110 BPM, C major. Loopable. No vocals."},
+    {"id": "MUS-02", "section": "music", "name": "Climbing music", "when": "While climbing stages 1-29.", "engine": "suno-music", "kind": "music", "seconds": 90, "length": "90 s, loop", "priority": "must", "status": "new", "search": "upbeat platformer music",
+     "prompt": "Upbeat platformer music for a cartoony obby: playful synth lead, plucky bass, energetic drums, 128 BPM, G major. Loopable. No vocals."},
+    {"id": "MUS-03", "section": "music", "name": "Final stage music", "when": "On stage 30, the last one.", "engine": "suno-music", "kind": "music", "seconds": 60, "length": "60 s, loop", "priority": "should", "status": "new", "search": "epic final level music",
+     "prompt": "Exciting final-level music for a cartoony obby: driving drums, heroic brass stabs, fast arpeggios, 140 BPM, G major. Loopable. No vocals."},
+    {"id": "MUS-04", "section": "music", "name": "Tower complete fanfare", "when": "You reach the top.", "engine": "suno-sounds", "kind": "sting", "key": "G", "length": "4 s", "priority": "must", "status": "new", "search": "victory fanfare short",
+     "prompt": "Short happy victory fanfare with brass and a cymbal swell, cartoony, 4 seconds. G major. No vocals."},
+
+    {"id": "PLY-01", "section": "player", "name": "Jump", "when": "Every jump. Roblox's default jump plays now.", "engine": "suno-sounds", "kind": "sfx", "length": "0.3 s", "priority": "must", "status": "replace", "search": "cartoon jump boing", "note": "Make 3 versions and play one at random.",
+     "prompt": "Short cartoony jump sound, a soft springy boing, about 0.3 seconds. Single sound effect, no music."},
+    {"id": "PLY-02", "section": "player", "name": "Land", "when": "Landing on a platform after a jump.", "engine": "suno-sounds", "kind": "sfx", "length": "0.2 s", "priority": "should", "status": "new", "search": "soft landing thud",
+     "prompt": "Soft cartoony landing thump on a plastic block, about 0.2 seconds. Single sound effect, no music."},
+    {"id": "PLY-03", "section": "player", "name": "Fall into lava", "when": "You touch the lava. Silent now.", "engine": "suno-sounds", "kind": "sfx", "length": "1 s", "priority": "must", "status": "new", "search": "lava sizzle splash",
+     "prompt": "Cartoony lava sizzle and a funny 'whoops' slide-whistle drop, about 1 second, not scary. Single sound effect, no music."},
+    {"id": "PLY-04", "section": "player", "name": "Respawn", "when": "You appear at your last checkpoint.", "engine": "suno-sounds", "kind": "sfx", "length": "0.6 s", "priority": "should", "status": "new", "search": "magic appear pop",
+     "prompt": "Bright magical pop with a little shimmer, someone appearing, about 0.6 seconds. Single sound effect, no music."},
+
+    {"id": "WLD-01", "section": "world", "name": "Checkpoint reached", "when": "You touch a new checkpoint. Silent now.", "engine": "suno-sounds", "kind": "sting", "key": "C", "length": "1.5 s", "priority": "must", "status": "new", "search": "checkpoint chime",
+     "prompt": "Happy rising three-note chime with a sparkle, checkpoint reached, cartoony, about 1.5 seconds."},
+    {"id": "WLD-02", "section": "world", "name": "Coin", "when": "You pick up a coin.", "engine": "synth", "synth": "chime", "kind": "sfx", "length": "0.5 s", "priority": "must", "status": "new", "prompt": "Retro coin chime."},
+    {"id": "WLD-03", "section": "world", "name": "Lava bubbling", "when": "Always near the lava at the bottom, quiet.", "engine": "suno-sounds", "kind": "loop", "loop": true, "length": "10 s, loop", "priority": "should", "status": "new", "search": "lava bubbling loop",
+     "prompt": "Thick lava bubbling and popping softly, cartoony, seamless loop, about 10 seconds. Ambience only, no music."},
+    {"id": "WLD-04", "section": "world", "name": "Moving platform", "when": "On every moving platform.", "engine": "suno-sounds", "kind": "loop", "loop": true, "length": "3 s, loop", "priority": "nice", "status": "new", "search": "machine hum loop",
+     "prompt": "Soft mechanical hum of a moving toy platform, seamless loop, about 3 seconds. Ambience only, no music."},
+    {"id": "WLD-05", "section": "world", "name": "Wind at the top", "when": "From stage 20 up.", "engine": "suno-sounds", "kind": "loop", "loop": true, "length": "15 s, loop", "priority": "nice", "status": "new", "search": "high wind loop",
+     "prompt": "Gentle high-altitude wind, airy, seamless loop, about 15 seconds. Ambience only, no music."},
+
+    {"id": "UI-01", "section": "menus", "name": "Button click", "when": "Every button.", "engine": "synth", "synth": "click", "kind": "sfx", "length": "0.05 s", "priority": "must", "status": "new", "prompt": "Short soft click."},
+    {"id": "UI-02", "section": "menus", "name": "Buy a trail", "when": "Buying a trail in the shop works.", "engine": "synth", "synth": "sparkle", "kind": "sfx", "length": "0.4 s", "priority": "should", "status": "new", "prompt": "Click with a small sparkle."},
+    {"id": "UI-03", "section": "menus", "name": "Not enough coins", "when": "You can't buy it yet.", "engine": "synth", "synth": "error", "kind": "sfx", "length": "0.3 s", "priority": "should", "status": "new", "prompt": "Soft low error buzz."},
+    {"id": "UI-04", "section": "menus", "name": "Stage counter", "when": "The stage number goes up on the screen.", "engine": "synth", "synth": "beep", "kind": "sfx", "length": "0.15 s", "priority": "nice", "status": "new", "prompt": "Short bright beep."}
+  ]
+}

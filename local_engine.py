@@ -1,0 +1,143 @@
+r"""
+Local engine for Game Sound Lab: Stable Audio Open 1.0 on this PC's NVIDIA GPU (through diffusers).
+
+It runs in its own Python (.venv-local, made by setup-local.cmd) so the app itself stays small, and as a
+separate process so the GPU memory is free again as soon as it is done.
+  .venv-local\Scripts\python.exe local_engine.py --check          one JSON line: GPU and model status
+  .venv-local\Scripts\python.exe local_engine.py --download       fetch the model (after accepting its licence)
+  .venv-local\Scripts\python.exe local_engine.py --job job.json   make every sound in the job file
+Progress lines for the app: START <id> <k>/<n>, FILE <id> <path>, ERROR <text>, DONE.
+
+Stable Audio Open 1.0 uses the Stability AI Community License: free, also for paid games, while your
+yearly revenue stays under 1 million dollars. Accept it once at
+https://huggingface.co/stabilityai/stable-audio-open-1.0
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import wave
+from pathlib import Path
+
+MODEL = "stabilityai/stable-audio-open-1.0"
+LICENSE_HELP = ("Accept the licence at https://huggingface.co/stabilityai/stable-audio-open-1.0 "
+                "(free account), then log in with: .venv-local\\Scripts\\hf.exe auth login")
+
+
+def say(*parts) -> None:
+    print(*parts, flush=True)
+
+
+def check() -> dict:
+    info = {"torch": None, "cuda": False, "gpu": None, "vram_gb": None, "model": False, "error": None}
+    try:
+        import torch
+        info["torch"] = torch.__version__
+        info["cuda"] = bool(torch.cuda.is_available())
+        if info["cuda"]:
+            props = torch.cuda.get_device_properties(0)
+            info["gpu"] = props.name
+            info["vram_gb"] = round(props.total_memory / 1024 ** 3, 1)
+    except Exception as exc:  # broken install
+        info["error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        found = try_to_load_from_cache(MODEL, "model_index.json")
+        info["model"] = isinstance(found, str)
+    except Exception as exc:
+        info["error"] = info["error"] or f"{type(exc).__name__}: {exc}"
+    return info
+
+
+def download() -> int:
+    try:
+        from huggingface_hub import snapshot_download
+        say("Downloading Stable Audio Open 1.0 (about 5 GB)...")
+        snapshot_download(MODEL, allow_patterns=["*.json", "*.txt", "*.model", "*.safetensors"],
+                          ignore_patterns=["*.ckpt", "model.safetensors"])  # diffusers parts only
+        say("Model ready.")
+        return 0
+    except Exception as exc:
+        say(f"ERROR Could not download the model ({type(exc).__name__}). {LICENSE_HELP}")
+        return 1
+
+
+def write_wav(path: Path, audio, rate: int) -> None:
+    import numpy as np
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(pcm.shape[1])
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm.tobytes())
+
+
+def run_job(job_file: Path) -> int:
+    job = json.loads(Path(job_file).read_text(encoding="utf-8"))
+    out_dir = Path(job["out_dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        import torch
+        from diffusers import StableAudioPipeline
+    except Exception as exc:
+        say(f"ERROR The local engine is not installed correctly ({exc}). Run setup-local.cmd again.")
+        return 1
+    if not torch.cuda.is_available():
+        say("ERROR No NVIDIA GPU found for the local engine.")
+        return 1
+    try:
+        # float32: GTX 10-series cards have no fast float16, and float32 fits in 8 GB for this model
+        pipe = StableAudioPipeline.from_pretrained(MODEL, torch_dtype=torch.float32).to("cuda")
+    except Exception as exc:
+        say(f"ERROR Could not load Stable Audio Open ({type(exc).__name__}). {LICENSE_HELP}")
+        return 1
+    rate = pipe.vae.sampling_rate
+    sounds = job.get("sounds", [])
+    total = sum(int(s.get("count", 1)) for s in sounds)
+    number = 0
+    for s in sounds:
+        for k in range(int(s.get("count", 1))):
+            number += 1
+            say(f"START {s['id']} {number}/{total}")
+            try:
+                generator = torch.Generator("cuda").manual_seed(int(s.get("seed", 0)) + k)
+                with torch.inference_mode():
+                    audio = pipe(s["prompt"], negative_prompt=s.get("negative") or None,
+                                 num_inference_steps=int(job.get("steps", 100)),
+                                 audio_end_in_s=float(s.get("seconds", 5.0)),
+                                 num_waveforms_per_prompt=1, generator=generator).audios
+                path = out_dir / f"{s['id']}_{k + 1}.wav"
+                write_wav(path, audio[0].T.float().cpu().numpy(), rate)
+                say(f"FILE {s['id']} {path}")
+            except torch.cuda.OutOfMemoryError:
+                torch.cuda.empty_cache()
+                say("ERROR Not enough GPU memory. Close other programs that use the GPU, then try again.")
+                return 1
+            except Exception as exc:
+                say(f"ERROR {s['id']}: {type(exc).__name__}: {exc}")
+    say("DONE")
+    return 0
+
+
+def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    ap = argparse.ArgumentParser(description="Game Sound Lab local engine (Stable Audio Open)")
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument("--check", action="store_true")
+    group.add_argument("--download", action="store_true")
+    group.add_argument("--job", type=Path)
+    args = ap.parse_args()
+    if args.check:
+        say(json.dumps(check()))
+        return 0
+    if args.download:
+        return download()
+    return run_job(args.job)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

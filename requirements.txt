@@ -1,0 +1,6 @@
+# Window, sound engine and build tools (same Gradio version as Voice Clone; numpy comes with it).
+# FFmpeg comes from imageio-ffmpeg, so nothing else needs installing.
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+gradio==6.8.0
+pywebview==6.2.1
+imageio-ffmpeg==0.8.2
