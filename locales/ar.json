@@ -148,7 +148,7 @@
   "key_saved_here": "✅ يوجد مفتاح محفوظ.",
   "key_missing": "لا يوجد مفتاح بعد.",
   "err_empty_key": "الصق المفتاح أولًا.",
-  "local_help": "**الوضع المحلي** يشغّل Stable Audio Open على معالج NVIDIA لديك. ثبّته مرة واحدة بـ **setup-local.cmd** في مجلد التطبيق (نحو 8 GB للتنزيل). Stable Audio Open مجاني للألعاب ما دام دخلك السنوي أقل من مليون دولار؛ وتوافق على ترخيصه في Hugging Face أثناء التثبيت.",
+  "local_help": "**الوضع المحلي** يشغّل Stable Audio Open على معالج NVIDIA لديك. ثبّته مرة واحدة بـ **setup-local.cmd** في مجلد التطبيق (نحو 8 GB للتنزيل). Stable Audio Open مجاني للألعاب ما دام دخلك السنوي أقل من مليون دولار؛ وتوافق على ترخيصه في Hugging Face أثناء التثبيت. إذا كانت لعبتك تربح المال، فسجّل أيضًا مجانًا على [stability.ai/community-license](https://stability.ai/community-license). Powered by Stability AI.",
   "local_check": "افحص المحرك المحلي",
   "local_ready": "✅ جاهز على {gpu} ({vram} GB).",
   "local_broken": "⚠️ المحرك المحلي لا يعمل: {error}. شغّل setup-local.cmd مرة أخرى.",

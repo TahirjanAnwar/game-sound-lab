@@ -148,7 +148,7 @@
   "key_saved_here": "✅ Er is een sleutel bewaard.",
   "key_missing": "Nog geen sleutel.",
   "err_empty_key": "Plak eerst de sleutel.",
-  "local_help": "**Lokaal** draait Stable Audio Open op je NVIDIA-GPU. Installeer het één keer met **setup-local.cmd** in de app-map (ongeveer 8 GB downloaden). Stable Audio Open is gratis voor games zolang je jaaromzet onder de 1 miljoen dollar blijft; je accepteert de licentie tijdens de installatie op Hugging Face.",
+  "local_help": "**Lokaal** draait Stable Audio Open op je NVIDIA-GPU. Installeer het één keer met **setup-local.cmd** in de app-map (ongeveer 8 GB downloaden). Stable Audio Open is gratis voor games zolang je jaaromzet onder de 1 miljoen dollar blijft; je accepteert de licentie tijdens de installatie op Hugging Face. Verdient je game geld, registreer je dan ook gratis op [stability.ai/community-license](https://stability.ai/community-license). Powered by Stability AI.",
   "local_check": "Lokale motor controleren",
   "local_ready": "✅ Klaar op {gpu} ({vram} GB).",
   "local_broken": "⚠️ De lokale motor start niet: {error}. Voer setup-local.cmd opnieuw uit.",

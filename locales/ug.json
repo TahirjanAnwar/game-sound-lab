@@ -148,7 +148,7 @@
   "key_saved_here": "✅ ئاچقۇچ ساقلانغان.",
   "key_missing": "تېخى ئاچقۇچ يوق.",
   "err_empty_key": "ئالدى بىلەن ئاچقۇچنى چاپلاڭ.",
-  "local_help": "**يەرلىك ھالەت** Stable Audio Open نى NVIDIA GPU ىڭىزدا ئىجرا قىلىدۇ. ئەپ قىسقۇچىدىكى **setup-local.cmd** ئارقىلىق بىر قېتىم ئورنىتىڭ (تەخمىنەن 8 GB چۈشۈرۈلىدۇ). يىللىق كىرىمىڭىز 1 مىليون دوللاردىن تۆۋەن بولسا، Stable Audio Open ئويۇنلار ئۈچۈن ھەقسىز؛ ئورنىتىش جەريانىدا Hugging Face تا ئۇنىڭ ئىجازەتنامىسىنى قوبۇل قىلىسىز.",
+  "local_help": "**يەرلىك ھالەت** Stable Audio Open نى NVIDIA GPU ىڭىزدا ئىجرا قىلىدۇ. ئەپ قىسقۇچىدىكى **setup-local.cmd** ئارقىلىق بىر قېتىم ئورنىتىڭ (تەخمىنەن 8 GB چۈشۈرۈلىدۇ). يىللىق كىرىمىڭىز 1 مىليون دوللاردىن تۆۋەن بولسا، Stable Audio Open ئويۇنلار ئۈچۈن ھەقسىز؛ ئورنىتىش جەريانىدا Hugging Face تا ئۇنىڭ ئىجازەتنامىسىنى قوبۇل قىلىسىز. ئەگەر ئويۇنىڭىز پۇل تاپسا، [stability.ai/community-license](https://stability.ai/community-license) دا ھەقسىز تىزىملىتىڭ. Powered by Stability AI.",
   "local_check": "يەرلىك ماتورنى تەكشۈرۈش",
   "local_ready": "✅ {gpu} ({vram} GB) دا تەييار.",
   "local_broken": "⚠️ يەرلىك ماتور قوزغالمايدۇ: {error}. setup-local.cmd نى قايتا ئىجرا قىلىڭ.",

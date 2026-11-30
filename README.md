@@ -71,7 +71,11 @@ window quits the app.
 - **Local**: Stable Audio Open is free for games while your yearly revenue is under $1 million
   (Stability AI Community License). It needs about 8 GB of downloads and an NVIDIA GPU with 8 GB, so it
   is only in the source version for now. On a GTX 1070 one version takes about 40 s for a sound effect,
-  1-1.5 minutes for a loop and 4 minutes for music; newer cards are faster.
+  1-1.5 minutes for a loop and 4 minutes for music; newer cards are faster. If your game earns money,
+  [register with Stability AI](https://stability.ai/community-license) (free). Local mode is **Powered by
+  Stability AI**: Stable Audio Open 1.0 is licensed under the
+  [Stability AI Community License](https://stability.ai/community-license-agreement), Copyright © Stability
+  AI Ltd. All Rights Reserved.
 
 Menu sounds marked *Synth* are always made by the built-in synth, in every mode, for free.
 
@@ -139,8 +143,16 @@ every release (`.github/workflows/build.yml`).
 
 ## Rights and Roblox limits
 
-- You must own the rights to every sound you upload to Roblox. Check that your KIE/Suno plan allows use
-  in a game that earns money. Freesound sounds here are CC0 only. Stable Audio Open: see above.
+You must have the rights to every sound you upload to Roblox. What each mode gives you (as of November
+2026; not legal advice):
+
+| Mode | Use in a game that earns money? |
+|---|---|
+| 🆓 Free, synth | Yes: the app makes these sounds itself. |
+| 🆓 Free, Freesound | Yes: only CC0 sounds are used, no credit needed. |
+| 💻 Local, Stable Audio Open | Yes while your yearly revenue is under $1 million: you own what you make, but commercial users must [register with Stability AI](https://stability.ai/community-license) (free). |
+| 💳 Paid, Suno through KIE | Unclear: Suno gives commercial rights only to its own Pro/Premier subscribers, and KIE's terms don't say who owns what you make. |
+
 - Don't use MusicGen or AudioGen models for a paid game: their licence is non-commercial.
 - Roblox: up to 2,000 audio uploads per 30 days (ID-verified, 100 if not), each up to 7 minutes, 20 MB
   and 48 kHz. New audio is private: give your game permission to use it.

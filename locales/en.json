@@ -148,7 +148,7 @@
   "key_saved_here": "✅ A key is saved.",
   "key_missing": "No key yet.",
   "err_empty_key": "Paste the key first.",
-  "local_help": "**Local mode** runs Stable Audio Open on your NVIDIA GPU. Install it once with **setup-local.cmd** in the app folder (about 8 GB to download). Stable Audio Open is free for games while your yearly revenue is under $1 million; you accept its licence on Hugging Face during setup.",
+  "local_help": "**Local mode** runs Stable Audio Open on your NVIDIA GPU. Install it once with **setup-local.cmd** in the app folder (about 8 GB to download). Stable Audio Open is free for games while your yearly revenue is under $1 million; you accept its licence on Hugging Face during setup. If your game earns money, also register for free at [stability.ai/community-license](https://stability.ai/community-license). Powered by Stability AI.",
   "local_check": "Check the local engine",
   "local_ready": "✅ Ready on {gpu} ({vram} GB).",
   "local_broken": "⚠️ The local engine doesn't start: {error}. Run setup-local.cmd again.",

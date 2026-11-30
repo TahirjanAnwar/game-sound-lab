@@ -148,7 +148,7 @@
   "key_saved_here": "✅ Kayıtlı bir anahtar var.",
   "key_missing": "Henüz anahtar yok.",
   "err_empty_key": "Önce anahtarı yapıştırın.",
-  "local_help": "**Yerel mod**, Stable Audio Open'ı NVIDIA GPU'nuzda çalıştırır. Uygulama klasöründeki **setup-local.cmd** ile bir kez kurun (yaklaşık 8 GB indirme). Yıllık geliriniz 1 milyon doların altındaysa Stable Audio Open oyunlar için ücretsizdir; lisansını kurulum sırasında Hugging Face'te kabul edersiniz.",
+  "local_help": "**Yerel mod**, Stable Audio Open'ı NVIDIA GPU'nuzda çalıştırır. Uygulama klasöründeki **setup-local.cmd** ile bir kez kurun (yaklaşık 8 GB indirme). Yıllık geliriniz 1 milyon doların altındaysa Stable Audio Open oyunlar için ücretsizdir; lisansını kurulum sırasında Hugging Face'te kabul edersiniz. Oyununuz para kazanıyorsa [stability.ai/community-license](https://stability.ai/community-license) adresinden ücretsiz kayıt da olun. Powered by Stability AI.",
   "local_check": "Yerel motoru denetle",
   "local_ready": "✅ {gpu} ({vram} GB) üzerinde hazır.",
   "local_broken": "⚠️ Yerel motor başlamıyor: {error}. setup-local.cmd'yi yeniden çalıştırın.",
