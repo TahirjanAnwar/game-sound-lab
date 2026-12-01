@@ -2,8 +2,8 @@
 
 Sounds and music made for **your** game. Claude Code scans your game in Roblox Studio and writes a
 **sound list**: every sound effect, background sound and music piece the game needs, with a ready prompt
-for each. Game Sound Lab then makes the sounds, **cleans** them so they are game-ready, lets you listen
-and pick, and saves the picked ones for Roblox.
+for each. Game Sound Lab then makes the sounds, **cleans** them so they are game-ready, and lets you listen
+and pick. Claude Code then uploads the picked ones to Roblox and puts them into your game.
 
 The app's menus come in English, ئۇيغۇرچە (Uyghur), Türkçe, العربية and Nederlands.
 
@@ -46,15 +46,38 @@ Claude only reads the game, changes nothing, and saves the list in
 3. Use **Priority / Show / Part** to filter the list. Click a sound to see it on the right.
 4. Change the **prompt** if you like, then press **Make**. Or press the big button under the list to
    make every sound shown that isn't made yet. In Paid mode the first press shows the price, and the
-   second press pays.
+   second press pays. A bar shows how far it is: the percentage, which sound, and in Local mode also the
+   version, the step (for example *step 45 of 100*) and about how much time is left.
 5. Listen to the **versions**. "Hear it before cleaning" plays the raw file.
 6. Press **⭐ Pick this version** for the one you like.
-7. Press **📦 Save the picked sounds**. They are copied to `projects\<game>\final\` with readable
-   names, plus `sounds.json`. Upload them in Roblox Studio (Asset Manager → Import) or on the
-   Creator Dashboard.
+7. Press **🎮 Add to game** to let Claude Code put the picked sounds into your game (next part).
+   Or press **📦 Save the picked sounds**: they are copied to `projects\<game>\final\` with readable
+   names, plus `sounds.json`, and you upload them yourself in Roblox Studio (Asset Manager → Import).
 
 Top right: **Language**, **Appearance** (Dark, Light, System) and **Check for updates**. Closing the
 window quits the app.
+
+## 3. Add the sounds to your game (Claude Code)
+
+1. In the app, press **🎮 Add to game** (the source version can also run `soundlab.cmd roblox <game>`).
+2. With your game open in Roblox Studio, tell Claude Code: **add the sounds to my game**.
+3. The first time, Roblox Studio needs your OK: in the Assistant's settings, under **MCP Permissions**,
+   allow the Open Cloud permissions `asset:read` and `asset:write`, and the folder
+   `Documents\Game Sound Lab`. Claude tells you when it needs this.
+
+Claude then:
+- uploads the picked version of each sound to your Roblox account (for a group game: to the group);
+- puts one `Sound` per sound in `SoundService.GameSoundLab` (change a sound's **Volume** there) and a small
+  helper, `ReplicatedStorage.GameSoundLab`, that the game's scripts use: `Sounds.play("PLY-01", part)`;
+- makes each sound play at its moment: replaced sounds get the new id where the old one was, new sounds
+  get one line in the script where their event happens;
+- presses Play for a short test and checks for errors.
+
+The app's 🎮 box shows two bars while Claude works: **Uploaded to Roblox** and **In the game**, for
+example *12 of 40 · 30%*. In the list, picked sounds show ⬆️ when uploaded and 🎮 when they are in the
+game. Claude doesn't publish the game: test it in Studio (Play), then publish it yourself
+(File → Publish to Roblox). Each change is one step you can undo in Studio (Ctrl+Z). If you pick another
+version later, ask Claude again: only changed sounds are uploaded again.
 
 ## The three modes
 
@@ -100,6 +123,7 @@ something is off.
 | What | Where |
 |---|---|
 | Your games: `soundlist.json`, `made.json`, `raw\`, `clean\`, `final\` | `Documents\Game Sound Lab\projects\<game>\` (all versions of the app and Claude Code use this) |
+| Adding to the game: `roblox-plan.json` (what to upload), `roblox-log.txt` (one line per step Claude did) | the same game folder |
 | Settings and keys (built app) | `%APPDATA%\Game Sound Lab\settings.json`, on a Mac `~/Library/Application Support/Game Sound Lab/` |
 | Settings and keys (source version) | `settings.json` in the app folder (never uploaded) |
 
@@ -132,6 +156,7 @@ soundlab.cmd make my-game --ids PLY-01,PLY-02
 soundlab.cmd collect my-game                (fetch KIE sounds after a time-out)
 soundlab.cmd pick my-game PLY-01 2
 soundlab.cmd export my-game
+soundlab.cmd roblox my-game                 (plan for Claude Code + how far adding to the game is)
 soundlab.cmd import my-game PLY-01 "C:\path\my-sound.wav"
 soundlab.cmd balance
 soundlab.cmd local-check
@@ -155,7 +180,8 @@ You must have the rights to every sound you upload to Roblox. What each mode giv
 
 - Don't use MusicGen or AudioGen models for a paid game: their licence is non-commercial.
 - Roblox: up to 2,000 audio uploads per 30 days (ID-verified, 100 if not), each up to 7 minutes, 20 MB
-  and 48 kHz. New audio is private: give your game permission to use it.
+  and 48 kHz. New audio is private: your own games can play it; for a group game Claude uploads it to the
+  group or gives the game permission.
 
 ## Troubleshooting
 
@@ -163,6 +189,10 @@ You must have the rights to every sound you upload to Roblox. What each mode giv
 - **A sound stays "⏳"**: KIE is still making it. Open the game again later (or `soundlab.cmd collect`).
 - **The window doesn't open on Windows**: Game Sound Lab uses Microsoft Edge WebView2, which comes with
   Windows 10 and 11. Without it the app opens in your web browser instead.
+- **Add to game: Claude says a permission is missing**: in Roblox Studio open the Assistant's settings →
+  MCP Permissions and allow `asset:read`, `asset:write` and the folder `Documents\Game Sound Lab`.
+- **A new sound is silent in the game**: Roblox checks new audio first; wait a few minutes. If it stays
+  silent, look for it in the Creator Dashboard (Development Items → Audio).
 - **Local: "Not enough GPU memory"**: close other programs that use the GPU.
 - **Local: "Could not load Stable Audio Open"**: accept the licence at
   huggingface.co/stabilityai/stable-audio-open-1.0, then run `setup-local.cmd` again (or check that all 14

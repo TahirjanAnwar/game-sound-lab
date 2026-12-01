@@ -15,6 +15,7 @@ locales\<code>.json). "Check for updates" pulls new versions from GitHub, then r
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -55,6 +56,8 @@ REPO = "TahirjanAnwar/game-sound-lab"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 RELEASES_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 EXE_ASSET = "GameSoundLab.exe"
+ROBLOX_MARKS = {"in_game": " 🎮", "uploaded": " ⬆️", "failed": " ⚠️"}  # shown after "⭐ v2" in the table
+ROBLOX_PHRASE = "add the sounds to my game"  # what to tell Claude Code (skill game-sound-list)
 
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 import gradio as gr  # noqa: E402  (imported after the environment is set)
@@ -174,6 +177,17 @@ CSS = """
 #sound-table table, #sound-table td, #sound-table th, #sound-table span {font-family: var(--font) !important;}
 #sound-md h3 {margin: 0 0 4px 0;}
 html[dir="rtl"] .gradio-container {font-size: 1.04em;}
+/* Gradio writes progress in a monospace font, which can't join Uyghur and Arabic letters */
+.progress-level-inner, .progress-text {font-family: var(--font) !important;}
+#job-md .progress-level-inner, #result-md .progress-level-inner {font-size: 1.02em; line-height: 1.5;}
+.gsl-roblox {border: 1px solid var(--border-color-primary); border-radius: var(--radius-lg); padding: 12px 16px;
+  background: var(--block-background-fill);}
+.gsl-roblox p {margin: 6px 0;}
+.gsl-bar {margin: 10px 0;}
+.gsl-bar-head {display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px;}
+.gsl-bar-head span:last-child {opacity: .85; font-variant-numeric: tabular-nums;}
+.gsl-bar-track {height: 12px; border-radius: 6px; background: var(--border-color-primary); overflow: hidden;}
+.gsl-bar-fill {height: 100%; border-radius: 6px; background: var(--color-accent); transition: width .6s ease;}
 
 /* Uyghur gets a font made for Uyghur instead of Segoe UI's generic Arabic letters (same as Voice Clone). */
 @font-face {font-family: "GSL Uyghur"; unicode-range: ARABIC_SCRIPT;
@@ -323,6 +337,7 @@ def table_value(project, prio, show, section, lang):
         return {"headers": table_headers(lang), "data": []}, []
     made = sl.load_made(project)
     mode = sl.current_mode()
+    on_roblox = {r["id"]: r["state"] for r in sl.roblox_status(project)["rows"]}
     rows, ids = [], []
     for s in shown_sounds(project, prio, show, section):
         sid = s["id"]
@@ -330,8 +345,9 @@ def table_value(project, prio, show, section, lang):
         picked = sl.picked_of(made, sid)
         engine = sl.engine_for(s, mode) or s.get("engine")
         made_text = str(versions) if versions else ("⏳" if sid in made["pending"] else "–")
+        mark = ROBLOX_MARKS.get(on_roblox.get(sid), "")
         rows.append([sid, s.get("name", ""), t(lang, f"prio_{s.get('priority')}"), t(lang, f"engine_{engine}"),
-                     made_text, f"⭐ v{picked}" if picked else ""])
+                     made_text, f"⭐ v{picked}{mark}" if picked else ""])
         ids.append(sid)
     return {"headers": table_headers(lang), "data": rows}, ids
 
@@ -428,6 +444,9 @@ def panel(project, sid, lang, version=None, raw=False):
         lines.append("⏳ " + t(lang, "pending_note"))
     elif engine_now and not versions:
         lines.append("🔸 " + t(lang, "no_versions"))
+    on_roblox = next((r for r in sl.roblox_status(project)["rows"] if r["id"] == sid), None)
+    if on_roblox and on_roblox["state"] != "to_upload":
+        lines.append(roblox_state_text(on_roblox, lang))
     choices = [(version_label(v, picked), str(v["n"])) for v in versions]
     chosen = str(version) if version and any(str(v["n"]) == str(version) for v in versions) else (
         str(picked) if picked else (str(versions[-1]["n"]) if versions else None))
@@ -448,9 +467,38 @@ def panel(project, sid, lang, version=None, raw=False):
 # Button actions
 # ---------------------------------------------------------------------------------------------
 
+def time_left_text(seconds, lang) -> str:
+    if seconds is None or seconds < 5:
+        return ""
+    if seconds < 57.5:
+        return t(lang, "eta_seconds", n=max(5, round(seconds / 5) * 5))
+    return t(lang, "eta_minutes", n=max(1, round(seconds / 60)))
+
+
+def progress_text(info: dict, lang: str) -> str:
+    """One line for the progress bar (Gradio adds the percentage after it)."""
+    stage = info.get("stage")
+    where = {"id": ltr(info.get("id") or ""), "sound": info.get("sound"), "sounds": info.get("sounds")}
+    if stage == "loading":
+        text = t(lang, "progress_loading")
+    elif stage == "waiting":
+        text = t(lang, "progress_waiting", back=info.get("back", 0), total=info.get("paid", 0))
+    elif stage == "sending":
+        text = t(lang, "progress_sending", **where)
+    elif stage == "done":
+        text = t(lang, "progress_done")
+    elif info.get("steps"):
+        text = t(lang, "progress_step", **where, version=info.get("version"), versions=info.get("versions"),
+                 step=info.get("step"), steps=info.get("steps"))
+    else:
+        text = t(lang, "progress_making", **where)
+    left = time_left_text(info.get("eta"), lang) if stage != "done" else ""
+    return f"{text} · {left}" if left else text
+
+
 def progress_callback(progress, lang):
-    def cb(done: int, total: int, text: str) -> None:
-        progress(done / max(total, 1), desc=t(lang, "progress_making", id=text, done=done + 1, total=total))
+    def cb(info: dict) -> None:
+        progress(info.get("fraction", 0.0), desc=progress_text(info, lang))
     return cb
 
 
@@ -579,6 +627,95 @@ def open_folder(project, final=False):
         folder = sl.project_dir(project) / ("final" if final else "")
         folder.mkdir(exist_ok=True)
         os.startfile(str(folder))
+
+
+# ---------------------------------------------------------------------------------------------
+# Add to game: Claude Code uploads the picked sounds and puts them into the game; this box follows it
+# ---------------------------------------------------------------------------------------------
+
+def bar_html(label: str, count: str, percent: float) -> str:
+    return (f'<div class="gsl-bar"><div class="gsl-bar-head"><span>{html.escape(label)}</span>'
+            f'<span>{html.escape(count)} · {percent:.0f}%</span></div>'
+            f'<div class="gsl-bar-track"><div class="gsl-bar-fill" style="width:{percent:.1f}%"></div></div></div>')
+
+
+def roblox_panel(project, lang) -> str:
+    """The Add to game box: what to tell Claude, how many picked sounds are on Roblox and in the game,
+    and whether Claude is at work. Empty until 🎮 Add to game was pressed (or Claude started)."""
+    if not current_project(project):
+        return ""
+    folder = sl.project_dir(project)
+    if not (folder / sl.ROBLOX_PLAN).is_file() and not (folder / sl.ROBLOX_LOG).is_file():
+        return ""
+    status = sl.roblox_status(project)
+    total = status["picked"]
+    if not total:
+        return f'<div class="gsl-roblox"><p>{html.escape(t(lang, "roblox_none"))}</p></div>'
+    phrase = f"<b><i>{html.escape(ROBLOX_PHRASE)}</i></b>"
+    parts = ['<div class="gsl-roblox">',
+             f"<p>{html.escape(t(lang, 'roblox_tell')).replace('{phrase}', phrase)}</p>",
+             bar_html(t(lang, "roblox_uploaded"), t(lang, "roblox_count", done=status["uploaded"], total=total),
+                      100 * status["uploaded"] / total),
+             bar_html(t(lang, "roblox_in_game"), t(lang, "roblox_count", done=status["in_game"], total=total),
+                      100 * status["in_game"] / total)]
+    if status["failed"]:
+        failed = "; ".join(f"{ltr(r['id'])} ({r['error'] or '?'})" for r in status["failed"])
+        parts.append(f"<p>⚠️ {html.escape(t(lang, 'roblox_failed', list=failed))}</p>")
+    if status["busy"]:
+        parts.append(f"<p>⏳ {html.escape(t(lang, 'roblox_working'))}</p>")
+    elif status["finished"]:
+        parts.append(f"<p>✅ {html.escape(t(lang, 'roblox_finished'))}</p>")
+    first_time = t(lang, "roblox_first_time", path=ltr(sl.DATA_DIR))
+    for scope in ("asset:read", "asset:write"):  # keep them in one left-to-right piece in Uyghur and Arabic
+        first_time = first_time.replace(scope, ltr(scope))
+    parts.append(f"<p><small>{html.escape(first_time)}</small></p></div>")
+    return "".join(parts)
+
+
+def roblox_state_text(row: dict, lang: str) -> str:
+    """The sound panel's line about Roblox (only for picked sounds that are uploaded or failed)."""
+    if row["state"] == "failed":
+        return "⚠️ " + t(lang, "roblox_state_failed", why=row["error"] or "?")
+    key = "roblox_state_in_game" if row["state"] == "in_game" else "roblox_state_uploaded"
+    return t(lang, key, asset=f"`rbxassetid://{row['asset_id']}`")
+
+
+def roblox_stamp(project) -> tuple:
+    """Changes when the box or the table should be drawn again: the log, the plan and made.json."""
+    if not current_project(project):
+        return ()
+    folder = sl.project_dir(project)
+    stamps = []
+    for name in (sl.ROBLOX_LOG, sl.ROBLOX_PLAN, "made.json"):
+        try:
+            stamps.append((folder / name).stat().st_mtime_ns)
+        except OSError:
+            stamps.append(0)
+    return (project, *stamps)
+
+
+def add_to_game(project, prio, show, section, lang):
+    if not current_project(project):
+        raise gr.Error(t(lang, "err_no_project"))
+    _, status = sl.roblox_plan(project)
+    if not status["picked"]:
+        raise gr.Error(t(lang, "roblox_none"))
+    table, ids = table_value(project, prio, show, section, lang)
+    return roblox_panel(project, lang), gr.Timer(active=True), [roblox_stamp(project), lang, int(time.time() // 60)], table, ids
+
+
+def roblox_tick(project, prio, show, section, lang, seen):
+    """Every few seconds while the box is open: draw it again when Claude wrote to the log (or once a
+    minute, so 'Claude is working' ends by itself), and the table too when made.json or the log changed."""
+    stamp, minute = roblox_stamp(project), int(time.time() // 60)
+    old_stamp, old_lang, old_minute = (seen or [None, None, None])[:3]
+    if list(stamp) == list(old_stamp or []) and lang == old_lang and minute == old_minute:
+        return gr.skip(), gr.skip(), gr.skip(), seen
+    if list(stamp) != list(old_stamp or []):
+        table, ids = table_value(project, prio, show, section, lang)
+    else:
+        table, ids = gr.skip(), gr.skip()
+    return roblox_panel(project, lang), table, ids, [stamp, lang, minute]
 
 
 def save_key(name, value, lang):
@@ -855,7 +992,8 @@ def build_ui() -> gr.Blocks:
                                        column_widths=["21%", "35%", "10%", "15%", "8%", "11%"]),
                           headers=table_headers)
                 make_all_btn = gr.Button(elem_id="make-all-btn", variant="primary")
-                result_md = gr.Markdown()
+                # shows the progress bar while the sounds are made, then what was made
+                result_md = gr.Markdown(visible=False, min_height=72, elem_id="result-md")
             with gr.Column(scale=4):
                 sound_md = gr.Markdown(t(ui0, "pick_a_sound"), elem_id="sound-md")
                 with gr.Group(visible=False) as edit_group:
@@ -872,6 +1010,7 @@ def build_ui() -> gr.Blocks:
                         save_btn = L(gr.Button(t(ui0, "save_sound"), size="sm"), value="save_sound")
                         saved_md = gr.Markdown()
                 make_btn = gr.Button(visible=False, variant="primary", elem_id="make-btn")
+                job_md = gr.Markdown(visible=False, min_height=72, elem_id="job-md")  # progress, then the result
                 with gr.Group(visible=False) as listen_group:
                     versions = L(gr.Radio(choices=[], label=t(ui0, "versions_label")), label="versions_label")
                     raw = L(gr.Checkbox(label=t(ui0, "hear_raw")), label="hear_raw")
@@ -881,9 +1020,14 @@ def build_ui() -> gr.Blocks:
 
         with gr.Row():
             export_btn = L(gr.Button(t(ui0, "export")), value="export")
+            roblox_btn = L(gr.Button(t(ui0, "roblox_btn"), variant="primary"), value="roblox_btn")
             open_final_btn = L(gr.Button(t(ui0, "open_final")), value="open_final")
             open_game_btn = L(gr.Button(t(ui0, "open_game_folder")), value="open_game_folder")
         export_md = gr.Markdown()
+        roblox0 = roblox_panel(project0, ui0)
+        roblox_html = gr.HTML(roblox0, elem_id="roblox-panel")
+        roblox_seen = gr.State(None)  # what the box showed last: [file stamps, language, minute]
+        roblox_timer = gr.Timer(3.0, active=bool(roblox0))
 
         kie0, fs0 = key_info(ui0)
         with gr.Accordion(t(ui0, "settings"), open=False) as settings:
@@ -954,10 +1098,12 @@ def build_ui() -> gr.Blocks:
                 if id(component) in i18n_panel and isinstance(panel_updates[i], dict):
                     panel_updates[i] = {**panel_updates[i], **labels(i18n_panel[id(component)], lang)}
             return (*updates, *panel_updates, mode_text(md, lang), game_md(proj, lang),
-                    make_all_button(proj, pr, sh, sec, lang), *key_info(lang), skill_text(lang))
+                    make_all_button(proj, pr, sh, sec, lang), *key_info(lang), skill_text(lang),
+                    roblox_panel(proj, lang))
 
         ui_lang.change(apply_language, [ui_lang, appearance, project, prio, show, section, selected, versions, raw, mode],
-                       [*i18n_components, *panel_out, mode_md, about_md, make_all_btn, kie_md, fs_md, skill_md],
+                       [*i18n_components, *panel_out, mode_md, about_md, make_all_btn, kie_md, fs_md, skill_md,
+                        roblox_html],
                        js="(l, ...rest) => { if (window.gslApplyLanguage) window.gslApplyLanguage(l); return [l, ...rest]; }")
         appearance.change(lambda look: save_pref("appearance", look), appearance, None,
                           js="(m) => { if (window.gslApplyTheme) window.gslApplyTheme(m); return m; }")
@@ -973,12 +1119,15 @@ def build_ui() -> gr.Blocks:
                 except sl.SoundLabError:
                     pass
             tbl, ids = table_value(proj, "all", "all", "all", lang)
+            box = roblox_panel(proj, lang)
             return (gr.update(choices=section_choices(proj, lang), value="all"), gr.update(value="all"),
                     gr.update(value="all"), tbl, ids, None, False, game_md(proj, lang),
-                    make_all_button(proj, "all", "all", "all", lang), note, *panel(proj, None, lang))
+                    make_all_button(proj, "all", "all", "all", lang), gr.update(value=note, visible=bool(note)),
+                    *panel(proj, None, lang), box, gr.Timer(active=bool(box)), None)
 
         project.change(project_changed, [project, ui_lang],
-                       [section, prio, show, table, ids_state, selected, armed, about_md, make_all_btn, result_md, *panel_out])
+                       [section, prio, show, table, ids_state, selected, armed, about_md, make_all_btn, result_md, *panel_out,
+                        roblox_html, roblox_timer, roblox_seen])
 
         def refresh(proj, lang):
             names = sl.list_projects()
@@ -1003,8 +1152,10 @@ def build_ui() -> gr.Blocks:
         def row_selected(ids, proj, lang, evt: gr.SelectData):
             row = evt.index[0] if isinstance(evt.index, (list, tuple)) else evt.index
             sid = ids[row] if isinstance(row, int) and 0 <= row < len(ids) else None
-            return (sid, "", *panel(proj, sid, lang))
-        table.select(row_selected, [ids_state, project, ui_lang], [selected, saved_md, *panel_out])
+            # the last result belongs to the sound shown before (but leave a running job's progress alone)
+            job = gr.skip() if WORK_LOCK.locked() else gr.update(value="", visible=False)
+            return (sid, "", *panel(proj, sid, lang), job)
+        table.select(row_selected, [ids_state, project, ui_lang], [selected, saved_md, *panel_out, job_md])
 
         versions.change(lambda proj, sid, ver, rw, lang: version_view(proj, sid, ver, rw, lang) if ver else (None, ""),
                         [project, selected, versions, raw, ui_lang], [audio, version_md], show_progress="hidden")
@@ -1013,13 +1164,17 @@ def build_ui() -> gr.Blocks:
         pick_btn.click(pick_version, [project, selected, versions, prio, show, section, ui_lang],
                        [*panel_out, table, ids_state])
         save_btn.click(save_sound, [project, selected, prompt, search, loop, bpm, key, seconds, ui_lang], saved_md)
-        make_btn.click(make_one, [project, selected, prompt, search, loop, bpm, key, seconds, prio, show, section, ui_lang],
-                       [*panel_out, table, ids_state, result_md, mode_md, make_all_btn],
-                       show_progress_on=[make_btn, version_md])
-        make_all_btn.click(make_shown, [*filters, armed, ui_lang],
-                           [make_all_btn, armed, table, ids_state, result_md, mode_md],
-                           show_progress_on=[make_all_btn, result_md])
+        # The progress bar needs a visible box: show it first, then make (Gradio draws no bar on a button)
+        make_btn.click(lambda: gr.update(visible=True, value=""), None, job_md, show_progress="hidden").then(
+            make_one, [project, selected, prompt, search, loop, bpm, key, seconds, prio, show, section, ui_lang],
+            [*panel_out, table, ids_state, job_md, mode_md, make_all_btn], show_progress_on=[job_md])
+        make_all_btn.click(lambda: gr.update(visible=True, value=""), None, result_md, show_progress="hidden").then(
+            make_shown, [*filters, armed, ui_lang], [make_all_btn, armed, table, ids_state, result_md, mode_md],
+            show_progress_on=[result_md])
         export_btn.click(export_picked, [project, ui_lang], export_md)
+        roblox_btn.click(add_to_game, [*filters, ui_lang], [roblox_html, roblox_timer, roblox_seen, table, ids_state])
+        roblox_timer.tick(roblox_tick, [*filters, ui_lang, roblox_seen], [roblox_html, table, ids_state, roblox_seen],
+                          show_progress="hidden")
         open_final_btn.click(lambda proj: open_folder(proj, final=True), project, None)
         open_game_btn.click(lambda proj: open_folder(proj), project, None)
 

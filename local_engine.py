@@ -6,7 +6,14 @@ separate process so the GPU memory is free again as soon as it is done.
   .venv-local\Scripts\python.exe local_engine.py --check          one JSON line: GPU and model status
   .venv-local\Scripts\python.exe local_engine.py --download       fetch the model (after accepting its licence)
   .venv-local\Scripts\python.exe local_engine.py --job job.json   make every sound in the job file
-Progress lines for the app: START <id> <k>/<n>, FILE <id> <path>, ERROR <text>, DONE.
+Progress lines for the app:
+  LOADING                                   the model is being loaded onto the GPU
+  PLAN <id> <versions> <frames> <kept> <steps>   one per sound once it is loaded (latent frames worked on / kept)
+  START <id> <n>/<all> <version>/<versions> a version begins (n counts every version of the job)
+  STEP <id> <step>/<steps>                  after each denoising step
+  FILE <id> <path>                          a version is ready
+  ERROR <text>                              something failed (the job goes on with the next version if it can)
+  DONE
 
 Stable Audio Open 1.0 uses the Stability AI Community License: free, also for paid games, while your
 yearly revenue stays under 1 million dollars. Accept it once at
@@ -138,35 +145,45 @@ def run_job(job_file: Path) -> int:
     if not torch.cuda.is_available():
         say("ERROR No NVIDIA GPU found for the local engine.")
         return 1
+    say("LOADING")
     try:
         # float32: GTX 10-series cards have no fast float16, and float32 fits in 8 GB for this model
         pipe = StableAudioPipeline.from_pretrained(model_source(), torch_dtype=torch.float32).to("cuda")
     except Exception as exc:
         say(f"ERROR Could not load Stable Audio Open ({type(exc).__name__}). {LICENSE_HELP}")
         return 1
+    pipe.set_progress_bar_config(disable=True)  # the STEP lines report progress instead
     rate, hop = pipe.vae.sampling_rate, pipe.vae.hop_length
     full, channels = int(pipe.transformer.config.sample_size), int(pipe.transformer.config.in_channels)
     short = job.get("window", "short") != "full"
+    steps = int(job.get("steps", 100))
     sounds = job.get("sounds", [])
+    sizes = {}  # id -> (seconds, latent frames worked on, frames kept)
+    for s in sounds:
+        seconds = min(float(s.get("seconds", 5.0)), full * hop / rate)
+        frames = window_frames(seconds, rate, hop, full) if short else full
+        sizes[s["id"]] = (seconds, frames, min(frames, math.ceil(seconds * rate / hop)))
+        say(f"PLAN {s['id']} {int(s.get('count', 1))} {frames} {sizes[s['id']][2]} {steps}")
     total = sum(int(s.get("count", 1)) for s in sounds)
     number = 0
     for s in sounds:
-        for k in range(int(s.get("count", 1))):
+        count = int(s.get("count", 1))
+        seconds, frames, need = sizes[s["id"]]
+        for k in range(count):
             number += 1
-            say(f"START {s['id']} {number}/{total}")
+            say(f"START {s['id']} {number}/{total} {k + 1}/{count}")
             try:
                 if pipe.transformer.device.type != "cuda":  # moved to RAM for the last long decode
                     pipe.transformer.to("cuda")
-                seconds = min(float(s.get("seconds", 5.0)), full * hop / rate)
-                frames = window_frames(seconds, rate, hop, full) if short else full
                 generator = torch.Generator("cuda").manual_seed(int(s.get("seed", 0)) + k)
                 noise = torch.randn((1, channels, frames), generator=generator, device="cuda", dtype=torch.float32)
                 with torch.inference_mode():
                     latents = pipe(s["prompt"], negative_prompt=s.get("negative") or None,
-                                   num_inference_steps=int(job.get("steps", 100)), audio_end_in_s=seconds,
+                                   num_inference_steps=steps, audio_end_in_s=seconds,
                                    num_waveforms_per_prompt=1, generator=generator, latents=noise,
-                                   output_type="latent").audios
-                    need = min(frames, math.ceil(seconds * rate / hop))
+                                   output_type="latent",
+                                   callback=lambda i, _t, _x, sid=s["id"]: say(f"STEP {sid} {i + 1}/{steps}"),
+                                   callback_steps=1).audios
                     if need > OFFLOAD_DECODE_FRAMES:
                         pipe.transformer.to("cpu")
                         torch.cuda.empty_cache()

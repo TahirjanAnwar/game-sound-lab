@@ -27,12 +27,18 @@ Command line (soundlab.cmd runs this file with the app's Python):
   soundlab.cmd import <game> <ID> <file>         add your own audio file as a new version
   soundlab.cmd pick <game> <ID> <version>        pick the version to keep
   soundlab.cmd export <game>                     copy the picked sounds to final\
+  soundlab.cmd roblox <game>                     what to upload to Roblox, and how far adding to the game is
   soundlab.cmd balance                           KIE credits left
+
+Adding the picked sounds to the Roblox game is done by Claude Code through Roblox Studio (skill
+game-sound-list): it reads roblox-plan.json (written by "roblox" or the app's Add to game button) and writes
+one line per step to roblox-log.txt, which the app shows as progress.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -573,14 +579,115 @@ def url_suffix(url: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------
+# Progress: one bar for a whole making job
+# ---------------------------------------------------------------------------------------------
+
+# Seconds a GTX 1070 needs in Local mode (measured 30 Nov - 1 Dec 2026). They share the bar out between the sounds
+# and give the first guess of the time left; after the first steps the guess follows the real speed of the PC.
+LOCAL_LOAD_S = 40.0  # loading the model onto the GPU (15-46 s, faster when the files are still in memory)
+LOCAL_STEP_S = (0.163, 0.00144, 7.34e-7)  # one step: a + b f + c f^2 for f latent frames (128: 0.36 s, 272: 0.61 s,
+                                          # 1024: 2.41 s; attention grows faster than the window)
+LOCAL_DECODE_S = (1.0, 0.0085)  # turning one version into audio: a + b x latent frames kept
+LOCAL_SAVE_S = (1.0, 0.05)  # cleaning and checking one version: a + b x seconds of sound
+GUESS_S = {"synth": 0.5, "freesound": 5.0, "suno-sounds": 60.0, "suno-music": 150.0}  # the other engines, per sound
+LOCAL_VERSIONS = 2  # versions per sound in Local mode
+
+
+def local_steps() -> int:
+    return int(load_settings().get("local_steps") or 100)
+
+
+def local_seconds(sound: dict) -> float:
+    return round(max(0.5, min(LOCAL_MAX_SECONDS, target_seconds(sound))), 2)
+
+
+def local_version_s(seconds: float, steps: int, frames: int | None = None, kept: int | None = None) -> tuple:
+    """(denoising, decoding, saving) seconds for one Local version on a GTX 1070. Without the frames the
+    engine reports, they are worked out the way local_engine.window_frames does (44.1 kHz, 2048 per frame)."""
+    if frames is None or kept is None:
+        per_second = 44100 / 2048
+        frames = min(1024, max(128, -(-math.ceil((seconds + 2.0) * per_second) // 16) * 16))
+        kept = min(frames, math.ceil(seconds * per_second))
+    a, b, c = LOCAL_STEP_S
+    return (steps * (a + b * frames + c * frames * frames), LOCAL_DECODE_S[0] + LOCAL_DECODE_S[1] * kept,
+            LOCAL_SAVE_S[0] + LOCAL_SAVE_S[1] * seconds)
+
+
+class Tracker:
+    """Follows a making job and reports it as one bar. progress(info) gets a dict with:
+    fraction (0-1 of the whole job), stage (loading / making / sending / waiting / done), id, sound and
+    sounds (this is sound 3 of 7), eta (seconds left, None when it can't be known, e.g. while KIE works)
+    and, in Local mode, version / versions and step / steps. Every sound weighs what it should take."""
+
+    def __init__(self, progress, plan: list[tuple[dict, str]]):
+        self.progress = progress
+        self.ids = [s["id"] for s, _ in plan]
+        self.weight = {s["id"]: self.guess(s, engine) for s, engine in plan}
+        self.done = dict.fromkeys(self.ids, 0.0)
+        self.load = LOCAL_LOAD_S if any(engine == "local" for _, engine in plan) else 0.0
+        self.loaded = 0.0
+        self.paid = [s["id"] for s, engine in plan if ENGINES.get(engine, {}).get("kie")]
+        self.clock = None  # (time, work done) once measurable work began: the time left follows the real speed
+        self.last = (0.0, None)
+
+    @staticmethod
+    def guess(sound: dict, engine: str) -> float:
+        if engine == "local":
+            return LOCAL_VERSIONS * sum(local_version_s(local_seconds(sound), local_steps()))
+        return GUESS_S.get(engine, 5.0)
+
+    def work(self) -> float:
+        return sum(self.done.values()) + self.loaded
+
+    def fraction(self) -> float:
+        total = sum(self.weight.values()) + self.load
+        return min(1.0, self.work() / total) if total else 0.0
+
+    def eta(self) -> float | None:
+        if any(self.done[sid] < self.weight[sid] for sid in self.paid):
+            return None  # KIE takes from 20 seconds to a few minutes: no honest guess
+        left = max(0.0, sum(self.weight.values()) + self.load - self.work())
+        if self.clock:
+            started, before = self.clock
+            worked = self.work() - before
+            if worked > 5.0:
+                left *= min(5.0, max(0.2, (time.time() - started) / worked))
+        return left
+
+    def start_clock(self) -> None:
+        if not self.clock:
+            self.clock = (time.time(), self.work())
+
+    def set(self, sid: str, seconds: float) -> None:
+        """This much of the sound's (estimated) work is done."""
+        if sid in self.done:
+            self.done[sid] = min(self.weight[sid], max(self.done[sid], seconds))
+
+    def finish(self, sid: str) -> None:
+        if sid in self.done:
+            self.done[sid] = self.weight[sid]
+
+    def report(self, stage: str, sid: str | None = None, force: bool = False, **extra) -> None:
+        if not self.progress:
+            return
+        key = (stage, sid, extra.get("version"))
+        if not force and key == self.last[1] and time.time() - self.last[0] < 0.3 and stage != "done":
+            return  # at most about 3 updates a second for the same piece of work
+        self.last = (time.time(), key)
+        info = {"fraction": 1.0 if stage == "done" else self.fraction(), "stage": stage, "id": sid,
+                "sound": self.ids.index(sid) + 1 if sid in self.ids else None, "sounds": len(self.ids),
+                "eta": None if stage == "done" else self.eta(), **extra}
+        self.progress(info)
+
+
+# ---------------------------------------------------------------------------------------------
 # Making sounds
 # ---------------------------------------------------------------------------------------------
 
 def make(project: str, ids: list[str], progress=None, timeout: float = 600, mode: str | None = None) -> dict:
     """Make the given sounds in a mode (paid / free / local; default = the saved mode). Paid sounds
-    cost KIE credits (checked against the balance first). progress(done, total, text) is called as it
-    goes. Returns made / failed / pending / skipped / credits."""
-    progress = progress or (lambda done, total, text: None)
+    cost KIE credits (checked against the balance first). progress(info) is called as it goes (see
+    Tracker). Returns made / failed / pending / skipped / credits."""
     mode = mode or current_mode()
     data = load_list(project)
     by_id = {s["id"]: s for s in data["sounds"]}
@@ -591,12 +698,15 @@ def make(project: str, ids: list[str], progress=None, timeout: float = 600, mode
     result = {"made": [], "failed": [], "pending": [], "credits": 0.0, "mode": mode,
               "skipped": [s["id"] for s, engine in plan if not engine]}
     plan = [(s, engine) for s, engine in plan if engine]
-    total, done = len(plan), 0
+    plan.sort(key=lambda p: {"synth": 0, "freesound": 0, "local": 1}.get(p[1], 2))  # the order they are made in
+    track = Tracker(progress, plan)
+    if not any(engine == "local" for _, engine in plan):
+        track.start_clock()  # Local starts its clock at the first GPU step instead (loading the model varies a lot)
 
     for s, engine in plan:  # synth and Freesound: one at a time, right here
         if engine not in ("synth", "freesound"):
             continue
-        progress(done, total, s["id"])
+        track.report("making", s["id"], force=True)
         try:
             if engine == "synth":
                 make_synth(project, s)
@@ -605,14 +715,13 @@ def make(project: str, ids: list[str], progress=None, timeout: float = 600, mode
             result["made"].append(s["id"])
         except SoundLabError as exc:
             result["failed"].append(f"{s['id']} ({exc})")
-        done += 1
+        track.finish(s["id"])
 
     local = [s for s, engine in plan if engine == "local"]
     if local:  # one run of the GPU worker for all of them, so the model loads once
-        got = make_local(project, local, progress, done, total)
+        got = make_local(project, local, track)
         result["made"] += got["made"]
         result["failed"] += got["failed"]
-        done += len(local)
 
     kie_sounds = [s for s, engine in plan if ENGINES[engine]["kie"]]
     if kie_sounds:
@@ -622,24 +731,23 @@ def make(project: str, ids: list[str], progress=None, timeout: float = 600, mode
         if have < need:
             raise SoundLabError(f"Not enough KIE credits: this needs {need:g}, and {have:g} are left.")
         for s in kie_sounds:
-            progress(done, total, s["id"])
+            track.report("sending", s["id"], force=True)
             task = kie.submit(s)
             made = load_made(project)
             made["pending"][s["id"]] = {"task": task, "engine": s["engine"], "submitted": now()}
             save_made(project, made)  # saved at once: if the app closes, collect() still finds it
             time.sleep(0.6)  # KIE allows 20 new tasks per 10 seconds
-        got = collect(project, progress, wait=timeout, only=[s["id"] for s in kie_sounds],
-                      done=done, total=total, kie=kie)
+        got = collect(project, wait=timeout, only=[s["id"] for s in kie_sounds], kie=kie, track=track)
         for key in ("made", "failed", "pending"):
             result[key] += got[key]
         result["credits"] += got["credits"]
+    track.report("done")
     return result
 
 
 def collect(project: str, progress=None, wait: float = 0, only: list[str] | None = None,
-            done: int = 0, total: int | None = None, kie: Kie | None = None) -> dict:
+            kie: Kie | None = None, track: Tracker | None = None) -> dict:
     """Fetch KIE tasks that were sent but not saved yet. wait = seconds to keep polling (0 = look once)."""
-    progress = progress or (lambda done, total, text: None)
     made = load_made(project)
     pending = {sid: p for sid, p in made["pending"].items() if only is None or sid in only}
     result = {"made": [], "failed": [], "pending": [], "credits": 0.0}
@@ -647,7 +755,14 @@ def collect(project: str, progress=None, wait: float = 0, only: list[str] | None
         return result
     kie = kie or Kie()
     by_id = {s["id"]: s for s in load_list(project, strict=False).get("sounds", [])}
-    total = total if total is not None else len(pending)
+    if track is None:
+        track = Tracker(progress, [(by_id.get(sid) or {"id": sid}, p.get("engine") or "suno-sounds")
+                                   for sid, p in pending.items()])
+    waiting = len(pending)
+
+    def tell(force: bool = False) -> None:
+        track.report("waiting", None, force=force, back=waiting - len(pending), paid=waiting)
+    tell(force=True)
     deadline = time.time() + wait
     while pending:
         for sid, info in list(pending.items()):
@@ -674,19 +789,20 @@ def collect(project: str, progress=None, wait: float = 0, only: list[str] | None
                 made["spent_credits"] = round(made.get("spent_credits", 0.0) + credits, 3)
                 save_made(project, made)
                 pending.pop(sid)
-                done += 1
-                progress(done, total, sid)
+                track.finish(sid)
+                tell(force=True)
             elif state == "fail":
                 made = load_made(project)
                 made["pending"].pop(sid, None)
                 save_made(project, made)
                 pending.pop(sid)
-                done += 1
                 result["failed"].append(f"{sid} ({record.get('failMsg') or record.get('failCode') or 'failed'})")
-                progress(done, total, sid)
+                track.finish(sid)
+                tell(force=True)
         if not pending or time.time() >= deadline:
             break
         time.sleep(4)
+        tell()
     result["pending"] = list(pending)
     return result
 
@@ -769,56 +885,82 @@ def local_status(timeout: float = 180) -> dict:
     return info
 
 
-def make_local(project: str, sounds: list[dict], progress=None, done: int = 0, total: int | None = None,
-               count: int = 2) -> dict:
-    progress = progress or (lambda done, total, text: None)
+def make_local(project: str, sounds: list[dict], track: Tracker | None = None, count: int = LOCAL_VERSIONS) -> dict:
+    """Make every sound on the GPU in one run of local_engine.py, so the model loads only once. Each version is
+    cleaned and saved as soon as it is ready, while the GPU already works on the next one."""
     if FROZEN:
         raise SoundLabError("Local mode works only in the source version of Game Sound Lab for now "
                             "(Windows with an NVIDIA GPU). See the README on GitHub.")
     if not LOCAL_PYTHON.is_file():
         raise SoundLabError("The Local engine isn't installed yet. Run setup-local.cmd once (see the README).")
+    track = track or Tracker(None, [(s, "local") for s in sounds])
     work = project_dir(project) / "raw" / "_local"
     work.mkdir(parents=True, exist_ok=True)
+    steps = local_steps()
     jobs = []
     for s in sounds:
         kind = kind_of(s)
         negative = "low quality, noise, distortion" + (", music" if kind in ("sfx", "loop") and s.get("section") != "music" else "")
         jobs.append({"id": s["id"], "prompt": s.get("prompt") or s.get("name"), "negative": negative, "count": count,
-                     "seconds": round(max(0.5, min(LOCAL_MAX_SECONDS, target_seconds(s))), 2),
-                     "seed": int(time.time() * 1000) % 1_000_000})
+                     "seconds": local_seconds(s), "seed": int(time.time() * 1000) % 1_000_000})
     job_file = work / "job.json"
-    job_file.write_text(json.dumps({"out_dir": str(work), "steps": int(load_settings().get("local_steps") or 100),
-                                    "sounds": jobs}, indent=1), encoding="utf-8")
-    total = total if total is not None else len(sounds)
-    files: dict[str, list[Path]] = {}
-    errors, tail = [], []
+    job_file.write_text(json.dumps({"out_dir": str(work), "steps": steps, "sounds": jobs}, indent=1), encoding="utf-8")
+    by_id = {s["id"]: s for s in sounds}
+    order = [s["id"] for s in sounds]
+    share = {sid: local_version_s(local_seconds(s), steps) for sid, s in by_id.items()}  # one version's parts
+    saved: dict[str, int] = {}
+    failed, errors, tail = [], [], []
+    current = None  # (id, version, versions) the GPU works on
+    track.report("loading", None, force=True)
     proc = subprocess.Popen([str(LOCAL_PYTHON), str(LOCAL_WORKER), "--job", str(job_file)], stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                             stdin=subprocess.DEVNULL)
-    for line in proc.stdout:  # the worker reports: START <id>, FILE <id> <path>, ERROR <text>
+    for line in proc.stdout:  # the worker's lines: LOADING, PLAN, START, STEP, FILE, ERROR, DONE (see local_engine.py)
         line = line.strip()
+        word, _, rest = line.partition(" ")
+        if word == "STEP" and current:
+            sid, _, counted = rest.partition(" ")
+            step, of = (int(x) for x in counted.split("/"))
+            _, version, versions = current
+            track.set(sid, (version - 1) * sum(share[sid]) + step / of * share[sid][0])
+            track.start_clock()  # timed from the first step on: the GPU's warm-up doesn't count
+            track.report("making", sid, version=version, versions=versions, step=step, steps=of)
+            continue
         tail = (tail + [line])[-5:] if line else tail
-        if line.startswith("START "):
-            progress(done + len(files), total, line.split(" ", 1)[1])
-        elif line.startswith("FILE "):
-            _, sid, path = line.split(" ", 2)
-            files.setdefault(sid, []).append(Path(path))
-        elif line.startswith("ERROR "):
-            errors.append(line[6:])
+        if word == "PLAN":
+            sid, versions, frames, kept, plan_steps = rest.split()
+            if sid in by_id:  # the real window sizes: a better share of the bar per sound
+                share[sid] = local_version_s(local_seconds(by_id[sid]), int(plan_steps), int(frames), int(kept))
+                track.weight[sid] = int(versions) * sum(share[sid])
+            track.loaded = track.load  # the model is on the GPU now
+        elif word == "START":
+            sid, _, versions_part = rest.split()  # <id> <n>/<all> <version>/<versions>
+            version, versions = (int(x) for x in versions_part.split("/"))
+            for earlier in order[:order.index(sid)] if sid in order else []:
+                track.finish(earlier)  # made or failed: either way it is behind us
+            current = (sid, version, versions)
+            track.set(sid, (version - 1) * sum(share[sid]))
+            track.report("making", sid, force=True, version=version, versions=versions, step=0, steps=steps)
+        elif word == "FILE":
+            sid, _, path = rest.partition(" ")
+            try:
+                store_version(project, by_id[sid], lambda dst, src=Path(path): shutil.move(str(src), str(dst)), ".wav",
+                              "local", extra={"model": "stable-audio-open-1.0"})
+                saved[sid] = saved.get(sid, 0) + 1
+            except SoundLabError as exc:
+                failed.append(f"{sid} ({exc})")
+            if current and current[0] == sid:
+                track.set(sid, current[1] * sum(share[sid]))
+                track.report("making", sid, force=True, version=current[1], versions=current[2], step=steps, steps=steps)
+        elif word == "ERROR":
+            errors.append(rest)
     proc.wait()
-    by_id = {s["id"]: s for s in sounds}
-    result = {"made": [], "failed": []}
-    for sid, paths in files.items():
-        try:
-            for p in paths:
-                store_version(project, by_id[sid], lambda dst, src=p: shutil.move(str(src), str(dst)), ".wav", "local",
-                              extra={"model": "stable-audio-open-1.0"})
-            result["made"].append(sid)
-        except SoundLabError as exc:
-            result["failed"].append(f"{sid} ({exc})")
+    track.loaded = track.load
+    for sid in order:
+        track.finish(sid)
     why = errors[-1] if errors else (tail[-1] if tail else "the local engine stopped")
-    result["failed"] += [f"{s['id']} ({why})" for s in sounds if s["id"] not in files]
-    return result
+    failed += [f"{sid} ({why})" for sid in order if sid not in saved and not any(f.startswith(sid + " (") for f in failed)]
+    return {"made": [sid for sid in order if sid in saved], "failed": failed}
 
 
 def import_file(project: str, sid: str, src: Path) -> dict:
@@ -859,6 +1001,7 @@ def export(project: str) -> tuple[Path, list[dict]]:
     made = load_made(project)
     final = folder / "final"
     final.mkdir(exist_ok=True)
+    uploads = roblox_log(project)["uploads"]
     saved = []
     for s in data.get("sounds", []):
         n = picked_of(made, s.get("id"))
@@ -869,10 +1012,150 @@ def export(project: str) -> tuple[Path, list[dict]]:
         shutil.copyfile(folder / version["clean"], final / name)
         saved.append({"id": s["id"], "name": s.get("name", ""), "file": name, "version": n,
                       "section": s.get("section"), "kind": kind_of(s), "loop": kind_of(s) == "loop",
-                      "when": s.get("when", ""), "roblox_asset_id": None})
+                      "when": s.get("when", ""), "roblox_asset_id": uploads.get(s["id"], {}).get(n)})
     (final / "sounds.json").write_text(json.dumps({"game": data.get("game", {}), "sounds": saved},
                                                   indent=2, ensure_ascii=False), encoding="utf-8")
     return final, saved
+
+
+# ---------------------------------------------------------------------------------------------
+# Adding the sounds to the Roblox game. Claude Code does it through Roblox Studio (skill game-sound-list):
+# it uploads each picked version with Open Cloud and puts it into the game. It reads roblox-plan.json
+# (written here) and adds one line per step to roblox-log.txt, which the app turns into progress bars:
+#   uploaded <ID> <version> <asset id>     the picked version is on Roblox now
+#   failed <ID> <version> <reason>         the upload didn't work
+#   placed <ID> <asset id> <where>         the game plays this upload now (where = folder / script paths)
+#   done                                   Claude has finished for now
+# ---------------------------------------------------------------------------------------------
+
+ROBLOX_PLAN = "roblox-plan.json"
+ROBLOX_LOG = "roblox-log.txt"
+ROBLOX_FORMAT = "game-sound-lab/roblox-1"
+ROBLOX_BUSY_S = 600  # the log changed this recently and has no "done" line yet: Claude is still at work
+ROBLOX_FOLDER = "SoundService.GameSoundLab"  # one Sound per id, named by the id
+ROBLOX_MODULE = "ReplicatedStorage.GameSoundLab"  # Sounds.play("PLY-01", part) for the game's scripts
+
+
+def roblox_log(project: str) -> dict:
+    """What roblox-log.txt says: uploads {id: {version: asset id}}, failed {id: (version, reason)},
+    placed {id: (asset id, where)}, finished (the last line is "done") and changed (file time)."""
+    state = {"uploads": {}, "failed": {}, "placed": {}, "finished": False, "changed": None}
+    path = project_dir(project) / ROBLOX_LOG
+    try:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        state["changed"] = path.stat().st_mtime
+    except FileNotFoundError:
+        return state
+
+    def number(text: str) -> str | None:
+        found = re.search(r"\d+", text)
+        return found.group(0) if found else None
+
+    for line in text.splitlines():
+        parts = line.strip().split(maxsplit=3)
+        if not parts:
+            continue
+        word = parts[0].lower()
+        state["finished"] = word == "done"
+        if word in ("uploaded", "failed") and len(parts) >= 3:
+            sid, version = parts[1], number(parts[2])
+            if not version:
+                continue
+            if word == "uploaded" and len(parts) == 4 and number(parts[3]):
+                state["uploads"].setdefault(sid, {})[int(version)] = number(parts[3])
+                if state["failed"].get(sid, (None,))[0] == int(version):
+                    state["failed"].pop(sid)
+            elif word == "failed":
+                state["failed"][sid] = (int(version), parts[3] if len(parts) == 4 else "")
+        elif word == "placed" and len(parts) >= 3 and number(parts[2]):
+            state["placed"][parts[1]] = (number(parts[2]), parts[3] if len(parts) == 4 else "")
+    return state
+
+
+def roblox_status(project: str) -> dict:
+    """How far adding the picked sounds to the game is: one row per picked sound (state in_game /
+    uploaded / failed / to_upload), the counts, and whether Claude is working on it right now."""
+    data = load_list(project, strict=False)
+    made = load_made(project)
+    log = roblox_log(project)
+    rows = []
+    for s in data.get("sounds", []):
+        sid = s.get("id")
+        n = picked_of(made, sid)
+        if not n or not any(v["n"] == n for v in versions_of(made, sid)):
+            continue
+        asset = log["uploads"].get(sid, {}).get(n)
+        placed = log["placed"].get(sid)
+        failed = log["failed"].get(sid)
+        if asset and placed and placed[0] == asset:
+            state = "in_game"
+        elif asset:
+            state = "uploaded"
+        elif failed and failed[0] == n:
+            state = "failed"
+        else:
+            state = "to_upload"
+        rows.append({"id": sid, "name": s.get("name", ""), "version": n, "asset_id": asset, "state": state,
+                     "error": failed[1] if state == "failed" else "", "where": placed[1] if placed else ""})
+    changed = log["changed"]
+    return {"rows": rows, "picked": len(rows), "uploaded": sum(1 for r in rows if r["asset_id"]),
+            "in_game": sum(1 for r in rows if r["state"] == "in_game"),
+            "failed": [r for r in rows if r["state"] == "failed"], "started": changed is not None,
+            "finished": log["finished"],
+            "busy": bool(changed) and not log["finished"] and time.time() - changed < ROBLOX_BUSY_S}
+
+
+def roblox_name(sound: dict) -> str:
+    """The asset's name on Roblox: the sound's name and id, at most 50 characters."""
+    sid, name = sound["id"], " ".join(str(sound.get("name") or "").split())
+    room = 50 - len(sid) - 3
+    return f"{name[:room].rstrip()} ({sid})" if name and room > 3 else sid[:50]
+
+
+def roblox_plan(project: str) -> tuple[Path, dict]:
+    """Write roblox-plan.json for Claude Code: the game, and for every picked sound the file to upload,
+    its Roblox name and description, its state, and what is known about where it plays."""
+    folder = project_dir(project)
+    data = load_list(project, strict=False)
+    made = load_made(project)
+    status = roblox_status(project)
+    by_id = {s["id"]: s for s in data.get("sounds", [])}
+    game = data.get("game", {})
+    sounds = []
+    for row in status["rows"]:
+        s = by_id[row["id"]]
+        version = next(v for v in versions_of(made, row["id"]) if v["n"] == row["version"])
+        kind = kind_of(s)
+        description = f"{game.get('name') or project}: {s.get('when') or s.get('name', '')} Made with Game Sound Lab."
+        sounds.append({
+            "id": row["id"], "name": s.get("name", ""), "version": row["version"], "state": row["state"],
+            "asset_id": row["asset_id"], "file": str((folder / version["clean"]).resolve()), "contentType": "audio/ogg",
+            "displayName": roblox_name(s), "description": description[:1000],
+            "kind": kind, "looped": kind == "loop" or bool(s.get("loop")) or "loop" in str(s.get("length", "")).lower(),
+            "volume": 0.5, "section": s.get("section") or "", "status": s.get("status", ""),
+            "when": s.get("when", ""), "trigger": s.get("trigger") or "", "old_asset": s.get("asset") or "",
+            "note": s.get("note", ""), "placed_at": row["where"]})
+    plan = {"format": ROBLOX_FORMAT, "game": {k: game.get(k) for k in ("name", "place_id")}, "written": now(),
+            "log": str((folder / ROBLOX_LOG).resolve()), "folder": ROBLOX_FOLDER, "module": ROBLOX_MODULE,
+            "to_upload": sum(1 for x in sounds if x["state"] in ("to_upload", "failed")),
+            "to_place": sum(1 for x in sounds if x["state"] != "in_game"), "sounds": sounds}
+    path = folder / ROBLOX_PLAN
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(plan, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    return path, status
+
+
+def roblox_summary(status: dict) -> str:
+    total = status["picked"]
+    if not total:
+        return "No sound is picked yet: only picked sounds go into the game."
+    pct = lambda n: f"{100 * n / total:.0f}%"  # noqa: E731
+    text = (f"{total} picked sound(s): {status['uploaded']} uploaded to Roblox ({pct(status['uploaded'])}), "
+            f"{status['in_game']} in the game ({pct(status['in_game'])}).")
+    if status["failed"]:
+        text += " Not uploaded: " + "; ".join(f"{r['id']} ({r['error'] or 'failed'})" for r in status["failed"]) + "."
+    return text
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1120,8 +1403,42 @@ def render_synth(preset: str, variation: int = 1) -> np.ndarray:
 # Command line
 # ---------------------------------------------------------------------------------------------
 
-def print_progress(done: int, total: int, text: str) -> None:
-    print(f"  [{done}/{total}] {text}", flush=True)
+def time_left(seconds: float | None) -> str:
+    if seconds is None or seconds < 5:
+        return ""
+    if seconds < 57.5:
+        return f"about {max(5, round(seconds / 5) * 5)} s left"
+    return f"about {max(1, round(seconds / 60))} min left"
+
+
+def describe_progress(info: dict) -> str:
+    stage, sid = info.get("stage"), info.get("id")
+    if stage == "loading":
+        text = "loading the model onto the GPU"
+    elif stage == "waiting":
+        text = f"waiting for KIE: {info.get('back', 0)} of {info.get('paid', 0)} back"
+    elif stage == "done":
+        text = "done"
+    else:
+        text = f"{'sending ' if stage == 'sending' else ''}{sid} (sound {info.get('sound')} of {info.get('sounds')})"
+        if info.get("steps"):
+            text += (f", version {info.get('version')} of {info.get('versions')},"
+                     f" step {info.get('step')} of {info.get('steps')}")
+    left = time_left(info.get("eta"))
+    return f"[{info.get('fraction', 0) * 100:3.0f}%] {text}" + (f", {left}" if left else "")
+
+
+_PRINTED = {"key": None, "step": 0}
+
+
+def print_progress(info: dict) -> None:
+    """Progress on the command line: one line when new work starts, then one every 25 steps."""
+    key = (info.get("stage"), info.get("id"), info.get("version"), info.get("back"))
+    step = info.get("step") or 0
+    if key == _PRINTED["key"] and step - _PRINTED["step"] < 25:
+        return
+    _PRINTED.update(key=key, step=step)
+    print("  " + describe_progress(info), flush=True)
 
 
 def describe_check(check: dict) -> str:
@@ -1146,7 +1463,7 @@ def cli(argv: list[str] | None = None) -> int:
     sub.add_parser("balance", help="KIE credits left")
     sub.add_parser("local-check", help="is the Local engine installed and ready?")
     sub.add_parser("mode", help="show or change how sounds are made").add_argument("mode", nargs="?", choices=MODES)
-    for name in ("validate", "status", "collect", "export"):
+    for name in ("validate", "status", "collect", "export", "roblox"):
         sub.add_parser(name).add_argument("project")
     for name in ("cost", "make"):
         p = sub.add_parser(name)
@@ -1237,6 +1554,11 @@ def cli(argv: list[str] | None = None) -> int:
         elif args.cmd == "export":
             folder, saved = export(args.project)
             print(f"Saved {len(saved)} picked sound(s) to {folder}")
+        elif args.cmd == "roblox":
+            path, status = roblox_plan(args.project)
+            print(roblox_summary(status))
+            print(f"Plan for Claude Code: {path}")
+            print(f"Log, one line per step: {project_dir(args.project) / ROBLOX_LOG}")
     except SoundLabError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
